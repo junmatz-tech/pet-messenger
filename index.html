@@ -191,7 +191,7 @@
   <!-- 手紙作成モーダル -->
   <div class="modal-backdrop" id="mail-modal">
     <div class="modal-card">
-      <h3>手紙を送る（Gmail送信）</h3>
+      <h3 id="mail-modal-title">相手へ手紙を送る（Gmail送信）</h3>
       <textarea id="mail-text" placeholder="ここにメッセージを入力してね..."></textarea>
       <div class="modal-actions">
         <button id="btn-cancel">やめる</button>
@@ -225,6 +225,13 @@
     // ★ GAS連携設定（ここをご自身のURLと合言葉に書き換えてください）
     const GAS_URL = "https://script.google.com/macros/s/AKfycbx_CNRAiukf-r1Dycu2DmXAQAtnaC2m5HblWVywMfCZUQU-uR-0kEQiWJnRn0TWz-ve/exec";
     const SECRET_TOKEN = "matsumotofukushima";
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const senderRole = urlParams.get('role') === 'partner' ? 'partner' : 'owner';
+    const mailModalTitleEl = document.getElementById('mail-modal-title');
+    if (senderRole === 'partner' && mailModalTitleEl) {
+      mailModalTitleEl.textContent = '手紙を送る（Gmail送信）';
+    }
 
     const receivedLetters = [];
     const inboxListEl = document.getElementById('inbox-list');
@@ -586,7 +593,7 @@
 
           if (!sendDone) {
             sendDone = true;
-            callGas({ action: "send", message: pendingMessage })
+            callGas({ action: "send", message: pendingMessage, role: senderRole })
               .then(res => {
                 state = 'HAPPY';
                 happyTimer = 2.5;
