@@ -395,6 +395,45 @@
     let pendingMessage = "";
     let sendDone = false;
 
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let isPettingDrag = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let lastPetX = 0;
+    let petRubAccum = 0;
+    let currentHappyMode = 'JUMP';
+
+    const pokeLines = [
+      'なあに？呼んだ？',
+      'んっ、ツンツンしないでよ〜',
+      'おや、おやつかな？',
+      'こっち向いたよ！'
+    ];
+
+    const rubLines = [
+      'そこそこ〜、気持ちいいなあ',
+      'ゴロゴロ…もっとさすって〜',
+      'えへへ、とろけそうだよ',
+      'やさしい手だね、うれしいな'
+    ];
+
+    function setPointerNdc(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function isHitBear(clientX, clientY) {
+      setPointerNdc(clientX, clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(bearGroup.children, true);
+      return hits.length > 0;
+    }
+
+    function pickLine(list) {
+      return list[Math.floor(Math.random() * list.length)];
+    }
+
     const statusEl = document.getElementById('pet-status');
     const bubbleEl = document.getElementById('speech-bubble');
 
@@ -468,11 +507,54 @@
     };
 
     document.getElementById('btn-pet').onclick = () => {
+      currentHappyMode = 'JUMP';
       state = 'HAPPY';
       happyTimer = 2.0;
       statusEl.textContent = '状態: なでられてごきげん';
       say('えへへ、くすぐったいよ〜');
     };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (isHitBear(e.clientX, e.clientY)) {
+        isPettingDrag = true;
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        lastPetX = e.clientX;
+        petRubAccum = 0;
+        controls.enabled = false;
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isPettingDrag) return;
+      const moveX = Math.abs(e.clientX - lastPetX);
+      lastPetX = e.clientX;
+      petRubAccum += moveX;
+
+      if (petRubAccum >= 24) {
+        petRubAccum = 0;
+        currentHappyMode = 'RUB';
+        state = 'HAPPY';
+        happyTimer = 1.6;
+        statusEl.textContent = '状態: さすられてうっとり';
+        say(pickLine(rubLines));
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isPettingDrag) return;
+      const totalMove = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      isPettingDrag = false;
+      controls.enabled = true;
+
+      if (totalMove < 8 && currentHappyMode !== 'RUB') {
+        currentHappyMode = 'POKE';
+        state = 'HAPPY';
+        happyTimer = 1.6;
+        statusEl.textContent = '状態: ツンツンされて反応中';
+        say(pickLine(pokeLines));
+      }
+      currentHappyMode = 'JUMP';
+    });
 
     const clock = new THREE.Clock();
 
@@ -530,10 +612,19 @@
         bearGroup.position.y = Math.sin(elapsed * 8) * 0.08;
       } else if (state === 'HAPPY') {
         happyTimer -= delta;
-        bearGroup.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.45;
-        bearGroup.rotation.y += delta * 4;
+        if (currentHappyMode === 'RUB') {
+          bearGroup.position.y = Math.abs(Math.sin(elapsed * 6)) * 0.14;
+          bearGroup.rotation.z = Math.sin(elapsed * 7) * 0.16;
+        } else if (currentHappyMode === 'POKE') {
+          bearGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.32;
+          bearGroup.rotation.z = Math.cos(elapsed * 12) * 0.1;
+        } else {
+          bearGroup.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.45;
+          bearGroup.rotation.y += delta * 4;
+        }
         if (happyTimer <= 0) {
           bearGroup.position.y = 0;
+          bearGroup.rotation.z = 0;
           state = 'WANDERING';
           statusEl.textContent = '状態: お部屋をさんぽ中';
           say('ふぅ、ひとやすみ〜');
