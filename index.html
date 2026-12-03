@@ -195,7 +195,7 @@
       <textarea id="mail-text" placeholder="ここにメッセージを入力してね..."></textarea>
       <div class="modal-actions">
         <button id="btn-cancel">やめる</button>
-        <button id="btn-do-send">くまに託す</button>
+        <button id="btn-do-send">手紙を託す</button>
       </div>
     </div>
   </div>
@@ -470,6 +470,7 @@
     let happyTimer = 0;
     let pendingMessage = "";
     let sendDone = false;
+    let outingSuccess = false;
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -660,36 +661,61 @@
       } else if (state === 'GOING_TO_POST') {
         const dist = bearGroup.position.distanceTo(targetPos);
         if (dist < 0.2) {
-          state = 'SENDING_MAIL';
-          statusEl.textContent = '状態: メール送信中...';
-          say('ポストに入れたよ！いま飛ばしてるからね〜');
+          state = 'OUTING_GO';
+          targetPos.set(3.2, 0, 3.2);
+          statusEl.textContent = '状態: 手紙を届けにお出かけ中';
+          say('手紙を持って、いってきまーす！');
 
           if (!sendDone) {
             sendDone = true;
+            outingSuccess = false;
             callGas({ action: "send", message: pendingMessage, role: senderRole })
               .then(res => {
-                state = 'HAPPY';
-                happyTimer = 2.5;
-                if (res.status === "ok") {
-                  statusEl.textContent = '状態: 送信完了！';
-                  say('ちゃんとGmailに届けたよ〜！');
-                } else {
-                  statusEl.textContent = '状態: 送信失敗';
-                  say('送信でちょっとつまずいちゃった…');
-                }
+                outingSuccess = res.status === "ok";
               })
               .catch(() => {
-                state = 'HAPPY';
-                happyTimer = 2.5;
-                statusEl.textContent = '状態: 通信エラー';
-                say('通信できなかったよ。GASの公開設定を見てみてね');
+                outingSuccess = false;
               });
           }
         } else {
           moveTowards(targetPos, 2.5, delta, elapsed);
         }
+      } else if (state === 'OUTING_GO') {
+        const dist = bearGroup.position.distanceTo(targetPos);
+        if (dist < 0.25) {
+          bearGroup.visible = false;
+          state = 'SENDING_MAIL';
+          waitTimer = 2.2;
+          statusEl.textContent = '状態: お出かけ中（配達中...）';
+          say('いま相手のところへ走ってるよ〜！');
+        } else {
+          moveTowards(targetPos, 2.8, delta, elapsed);
+        }
       } else if (state === 'SENDING_MAIL') {
-        bearGroup.position.y = Math.sin(elapsed * 8) * 0.08;
+        waitTimer -= delta;
+        if (waitTimer <= 0) {
+          bearGroup.visible = true;
+          bearGroup.position.set(3.2, 0, 3.2);
+          targetPos.set(0.2, 0, 0.2);
+          state = 'OUTING_RETURN';
+          statusEl.textContent = '状態: お部屋へ帰宅中';
+          say('ただいまー！お部屋に戻ってきたよ！');
+        }
+      } else if (state === 'OUTING_RETURN') {
+        const dist = bearGroup.position.distanceTo(targetPos);
+        if (dist < 0.2) {
+          state = 'HAPPY';
+          happyTimer = 2.5;
+          if (outingSuccess) {
+            statusEl.textContent = '状態: 配達完了！';
+            say('ちゃんと手紙を届けてきたよ〜！');
+          } else {
+            statusEl.textContent = '状態: 通信エラー';
+            say('途中でちょっとつまずいちゃったみたい…');
+          }
+        } else {
+          moveTowards(targetPos, 2.5, delta, elapsed);
+        }
       } else if (state === 'HAPPY') {
         happyTimer -= delta;
         if (currentHappyMode === 'RUB') {
