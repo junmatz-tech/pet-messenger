@@ -505,15 +505,13 @@
             statusEl.textContent = '状態: お部屋へ帰宅中';
             say(`ただいまー！帰っていい合図がきたよ${note}`);
           }
-        } else {
+        } else if (res.outing.status === "HOME" && state !== 'OUTING_AWAY' && state !== 'OUTING_GO' && state !== 'GOING_TO_POST') {
           updateOutingUi(false);
-          if (state === 'OUTING_AWAY') {
-            bearGroup.visible = true;
-            bearGroup.position.set(0.2, 0, 0.2);
-            state = 'WANDERING';
-            statusEl.textContent = '状態: お部屋をさんぽ中';
-            say('ふわ〜、いい天気だなあ');
-          }
+          bearGroup.visible = true;
+          bearGroup.position.set(0.2, 0, 0.2);
+          state = 'WANDERING';
+          statusEl.textContent = '状態: お部屋をさんぽ中';
+          say('ふわ〜、いい天気だなあ');
         }
       } catch (e) {
         // 通信エラー時は現在の表示を維持
