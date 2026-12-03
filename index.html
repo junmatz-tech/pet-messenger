@@ -186,6 +186,7 @@
     <button class="action-btn" id="btn-send">✉️ 手紙を書く</button>
     <button class="action-btn" id="btn-receive">📬 受信チェック</button>
     <button class="action-btn" id="btn-pet">👋 なでる</button>
+    <button class="action-btn" id="btn-call-home" style="display:none; background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
   </div>
 
   <!-- 手紙作成モーダル -->
@@ -471,6 +472,67 @@
     let pendingMessage = "";
     let sendDone = false;
     let outingSuccess = false;
+    let statusPollTimer = 0;
+    const callHomeBtnEl = document.getElementById('btn-call-home');
+
+    function updateOutingUi(isOuting) {
+      if (callHomeBtnEl) {
+        callHomeBtnEl.style.display = isOuting ? 'block' : 'none';
+      }
+    }
+
+    async function syncOutingStatus() {
+      try {
+        const res = await callGas({ action: "get_status", role: senderRole, targetRole: senderRole });
+        if (res.status !== "ok" || !res.outing) return;
+
+        if (res.outing.status === "OUTING") {
+          updateOutingUi(true);
+          if (state !== 'GOING_TO_POST' && state !== 'OUTING_GO' && state !== 'OUTING_AWAY') {
+            bearGroup.visible = false;
+            state = 'OUTING_AWAY';
+            statusEl.textContent = '状態: お出かけ中（手渡し待ち）';
+            say('いま相手のところへ手紙を届けに行ってるよ〜！');
+          }
+        } else if (res.outing.status === "READY_TO_RETURN") {
+          updateOutingUi(false);
+          if (state === 'OUTING_AWAY' || state === 'OUTING_GO' || state === 'GOING_TO_POST') {
+            bearGroup.visible = true;
+            bearGroup.position.set(2.4, 0, -2.4);
+            targetPos.set(0.2, 0, 0.2);
+            state = 'OUTING_RETURN';
+            const note = res.outing.reward ? `（${res.outing.reward}もらったよ！）` : '';
+            statusEl.textContent = '状態: お部屋へ帰宅中';
+            say(`ただいまー！帰っていい合図がきたよ${note}`);
+          }
+        } else {
+          updateOutingUi(false);
+          if (state === 'OUTING_AWAY') {
+            bearGroup.visible = true;
+            bearGroup.position.set(0.2, 0, 0.2);
+            state = 'WANDERING';
+            statusEl.textContent = '状態: お部屋をさんぽ中';
+            say('ふわ〜、いい天気だなあ');
+          }
+        }
+      } catch (e) {
+        // 通信エラー時は現在の表示を維持
+      }
+    }
+
+    if (callHomeBtnEl) {
+      callHomeBtnEl.onclick = async () => {
+        statusEl.textContent = '状態: 呼び戻し中...';
+        say('おーい、帰っておいでー！');
+        try {
+          await callGas({ action: "call_home", role: senderRole });
+          await syncOutingStatus();
+        } catch (e) {
+          statusEl.textContent = '状態: 通信エラー';
+          say('呼び戻しの連絡ができなかったよ…');
+        }
+      };
+    }
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -671,6 +733,7 @@
           if (!sendDone) {
             sendDone = true;
             outingSuccess = false;
+            updateOutingUi(true);
             callGas({ action: "send", message: pendingMessage, role: senderRole })
               .then(res => {
                 outingSuccess = res.status === "ok";
@@ -688,22 +751,17 @@
         const dist = Math.hypot(dx, dz);
         if (dist < 0.3) {
           bearGroup.visible = false;
-          state = 'SENDING_MAIL';
-          waitTimer = 2.2;
-          statusEl.textContent = '状態: お出かけ中（配達中...）';
-          say('いま相手のところへ走ってるよ〜！');
+          state = 'OUTING_AWAY';
+          statusEl.textContent = '状態: お出かけ中（手渡し待ち）';
+          say('相手の部屋へ手紙を届け中だよ〜！');
         } else {
           moveTowards(targetPos, 2.8, delta, elapsed);
         }
-      } else if (state === 'SENDING_MAIL') {
-        waitTimer -= delta;
-        if (waitTimer <= 0) {
-          bearGroup.visible = true;
-          bearGroup.position.set(2.4, 0, -2.4);
-          targetPos.set(0.2, 0, 0.2);
-          state = 'OUTING_RETURN';
-          statusEl.textContent = '状態: お部屋へ帰宅中';
-          say('ただいまー！お部屋に戻ってきたよ！');
+      } else if (state === 'OUTING_AWAY') {
+        statusPollTimer += delta;
+        if (statusPollTimer >= 5.0) {
+          statusPollTimer = 0;
+          syncOutingStatus();
         }
       } else if (state === 'OUTING_RETURN') {
         const dx = targetPos.x - bearGroup.position.x;
@@ -712,12 +770,13 @@
         if (dist < 0.25) {
           state = 'HAPPY';
           happyTimer = 2.5;
+          callGas({ action: "complete_return", role: senderRole }).catch(() => {});
           if (outingSuccess) {
             statusEl.textContent = '状態: 配達完了！';
             say('ちゃんと手紙を届けてきたよ〜！');
           } else {
-            statusEl.textContent = '状態: 通信エラー';
-            say('途中でちょっとつまずいちゃったみたい…');
+            statusEl.textContent = '状態: 帰宅完了';
+            say('お部屋に戻ってきたよ〜！');
           }
         } else {
           moveTowards(targetPos, 2.5, delta, elapsed);
@@ -786,6 +845,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    syncOutingStatus();
     animate();
   </script>
 </body>
