@@ -659,10 +659,12 @@
           }
         }
       } else if (state === 'GOING_TO_POST') {
-        const dist = bearGroup.position.distanceTo(targetPos);
-        if (dist < 0.2) {
+        const dx = targetPos.x - bearGroup.position.x;
+        const dz = targetPos.z - bearGroup.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.25) {
           state = 'OUTING_GO';
-          targetPos.set(3.2, 0, 3.2);
+          targetPos.set(2.4, 0, -2.4);
           statusEl.textContent = '状態: 手紙を届けにお出かけ中';
           say('手紙を持って、いってきまーす！');
 
@@ -681,8 +683,10 @@
           moveTowards(targetPos, 2.5, delta, elapsed);
         }
       } else if (state === 'OUTING_GO') {
-        const dist = bearGroup.position.distanceTo(targetPos);
-        if (dist < 0.25) {
+        const dx = targetPos.x - bearGroup.position.x;
+        const dz = targetPos.z - bearGroup.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.3) {
           bearGroup.visible = false;
           state = 'SENDING_MAIL';
           waitTimer = 2.2;
@@ -695,15 +699,17 @@
         waitTimer -= delta;
         if (waitTimer <= 0) {
           bearGroup.visible = true;
-          bearGroup.position.set(3.2, 0, 3.2);
+          bearGroup.position.set(2.4, 0, -2.4);
           targetPos.set(0.2, 0, 0.2);
           state = 'OUTING_RETURN';
           statusEl.textContent = '状態: お部屋へ帰宅中';
           say('ただいまー！お部屋に戻ってきたよ！');
         }
       } else if (state === 'OUTING_RETURN') {
-        const dist = bearGroup.position.distanceTo(targetPos);
-        if (dist < 0.2) {
+        const dx = targetPos.x - bearGroup.position.x;
+        const dz = targetPos.z - bearGroup.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.25) {
           state = 'HAPPY';
           happyTimer = 2.5;
           if (outingSuccess) {
