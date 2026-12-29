@@ -186,7 +186,17 @@
     <button class="action-btn" id="btn-send">✉️ 手紙を書く</button>
     <button class="action-btn" id="btn-receive">📬 受信チェック</button>
     <button class="action-btn" id="btn-pet">👋 なでる</button>
+    <button class="action-btn" id="btn-treat">🍪 おやつ</button>
     <button class="action-btn" id="btn-call-home" style="display:none; background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
+  </div>
+
+  <!-- おやつ・飲み物選択モーダル -->
+  <div class="modal-backdrop" id="treat-modal">
+    <div class="modal-card">
+      <h3 id="treat-modal-title">おやつをあげる</h3>
+      <div id="treat-choices" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;"></div>
+      <button id="btn-close-treat" style="width:100%; padding:12px; border:none; border-radius:12px; background:#e0d8d0; color:#5c4938; font-weight:bold; cursor:pointer;">やめる</button>
+    </div>
   </div>
 
   <!-- 手紙作成モーダル -->
@@ -650,6 +660,121 @@
       }
     };
 
+    const TREAT_CATALOG = [
+      { id: 'kouign', label: '🥐 クイニーアマン', kind: 'pastry', color: 0xc68642, line: 'うわっ、キャラメリゼがパリパリで甘い〜！ほっぺ落ちそう！' },
+      { id: 'bone', label: '🦴 ほねっこ', kind: 'bone', color: 0xf5efe6, line: 'カリカリ最高！宝物にしちゃうぞ〜' },
+      { id: 'apple', label: '🍎 りんご', kind: 'fruit', color: 0xd62828, line: 'シャキシャキでみずみずしいね！' },
+      { id: 'onigiri', label: '🍙 おにぎり', kind: 'pastry', color: 0xfffdf9, line: '海苔のいい香り〜、しっかり食べて元気出た！' },
+      { id: 'fish', label: '🐟 焼き魚', kind: 'fish', color: 0x8d99ae, line: '香ばしい〜！しっぽが止まらないよ' },
+      { id: 'milk', label: '🥛 ホットミルク', kind: 'cup', color: 0xffffff, line: 'ごくごく…あったかくて眠くなってきたな' },
+      { id: 'tea', label: '🍵 ハーブティー', kind: 'cup', color: 0x95d5b2, line: 'スッと落ち着く香りだね、ごちそうさま' }
+    ];
+
+    const treatGroup = new THREE.Group();
+    treatGroup.visible = false;
+    scene.add(treatGroup);
+    let treatTimer = 0;
+
+    function buildTreatMesh(item) {
+      while (treatGroup.children.length > 0) {
+        treatGroup.remove(treatGroup.children[0]);
+      }
+      const plate = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.4, 0.05, 20),
+        new THREE.MeshStandardMaterial({ color: 0xfffdf9, roughness: 0.4 })
+      );
+      plate.position.y = 0.025;
+      treatGroup.add(plate);
+
+      const mat = new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.65 });
+      if (item.kind === 'cup') {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.28, 16), mat);
+        cup.position.y = 0.18;
+        treatGroup.add(cup);
+      } else if (item.kind === 'bone') {
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), mat);
+        shaft.rotation.z = Math.PI / 2;
+        shaft.position.y = 0.11;
+        treatGroup.add(shaft);
+      } else {
+        const food = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.16, 14), mat);
+        food.position.y = 0.12;
+        treatGroup.add(food);
+      }
+    }
+
+    function placeTreatInFrontOf(targetGroup) {
+      const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), targetGroup.rotation.y);
+      treatGroup.position.set(
+        targetGroup.position.x + forward.x * 0.75,
+        0,
+        targetGroup.position.z + forward.z * 0.75
+      );
+      treatGroup.visible = true;
+      treatTimer = 3.6;
+    }
+
+    const treatModal = document.getElementById('treat-modal');
+    const treatChoicesEl = document.getElementById('treat-choices');
+
+    function renderTreatChoices() {
+      treatChoicesEl.innerHTML = '';
+      TREAT_CATALOG.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.textContent = item.label;
+        btn.style.cssText = 'padding:10px 8px; border:1px solid #eeddd3; border-radius:12px; background:#fff7ed; color:#4a3b32; font-size:12px; font-weight:bold; cursor:pointer;';
+        btn.onclick = async () => {
+          treatModal.style.display = 'none';
+          const isCourierVisiting = courierGroup.visible && courierTimer > 0;
+          if (isCourierVisiting) {
+            buildTreatMesh(item);
+            placeTreatInFrontOf(courierGroup);
+            const courierRole = senderRole === 'partner' ? 'owner' : 'partner';
+            statusEl.textContent = '状態: お駄賃を渡してお見送り中';
+            say(`${item.label}をお駄賃にあげるね！気をつけて帰ってね〜`);
+            try {
+              await callGas({ action: 'give_reward', courierRole: courierRole, reward: item.label });
+            } catch (e) {
+              // 通信エラー時も演出は継続
+            }
+            courierTimer = Math.min(courierTimer, 2.2);
+            return;
+          }
+
+          if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
+            say('いまお出かけ中だから、お部屋にはいないみたい…');
+            return;
+          }
+
+          buildTreatMesh(item);
+          placeTreatInFrontOf(bearGroup);
+          currentHappyMode = 'JUMP';
+          state = 'HAPPY';
+          happyTimer = 3.2;
+          statusEl.textContent = `状態: ${item.label}を満喫中`;
+          say(item.line);
+        };
+        treatChoicesEl.appendChild(btn);
+      });
+    }
+    renderTreatChoices();
+
+    document.getElementById('btn-treat').onclick = () => {
+      const isCourierVisiting = courierGroup.visible && courierTimer > 0;
+      if (!isCourierVisiting && (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY')) {
+        say('いまお出かけ中だから、お部屋にはいないみたい…');
+        return;
+      }
+      document.getElementById('treat-modal-title').textContent = isCourierVisiting
+        ? '配達ペットにお駄賃をあげる'
+        : '自分のペットにおやつをあげる';
+      treatModal.style.display = 'flex';
+    };
+
+    document.getElementById('btn-close-treat').onclick = () => {
+      treatModal.style.display = 'none';
+    };
+
     document.getElementById('btn-pet').onclick = () => {
       if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
         say('いまお出かけ中だから、お部屋にはいないみたい…');
@@ -825,6 +950,14 @@
         }
         if (courierTimer <= 0) {
           courierGroup.visible = false;
+        }
+      }
+
+      if (treatGroup.visible) {
+        treatTimer -= delta;
+        treatGroup.rotation.y += delta * 0.8;
+        if (treatTimer <= 0) {
+          treatGroup.visible = false;
         }
       }
 
