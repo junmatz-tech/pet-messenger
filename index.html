@@ -796,10 +796,20 @@
       earInR.position.set(0.31, 1.63, 0.3);
       earInR.rotation.z = -0.22;
 
-      // 柴犬らしい丸くて白いお尻（柴尻）
+      // 柴犬らしい丸くて白いお尻（柴尻）とチャーミングな「×」
       const buttWhite = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), whiteMat);
       buttWhite.scale.set(0.95, 0.82, 0.55);
       buttWhite.position.set(0, 0.48, -0.45);
+
+      const buttMarkGroup = new THREE.Group();
+      const buttMarkMat = new THREE.MeshStandardMaterial({ color: 0xb07d62, roughness: 0.8 });
+      const markGeo = new THREE.BoxGeometry(0.08, 0.018, 0.018);
+      const markA = new THREE.Mesh(markGeo, buttMarkMat);
+      markA.rotation.z = Math.PI / 4;
+      const markB = new THREE.Mesh(markGeo, buttMarkMat);
+      markB.rotation.z = -Math.PI / 4;
+      buttMarkGroup.add(markA, markB);
+      buttMarkGroup.position.set(0, 0.51, -0.625);
 
       // くるんと丸まった太めの巻き尾（付け根を支点にして振れるようにする）
       const tailPivot = new THREE.Group();
@@ -816,10 +826,22 @@
         furMat
       );
       tailMesh.castShadow = true;
-      tailPivot.add(tailMesh);
+
+      // しっぽのお尻側（裏側）の白い毛
+      const tailWhiteCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.02, -0.025),
+        new THREE.Vector3(0, 0.2, -0.135),
+        new THREE.Vector3(0, 0.435, 0.03),
+        new THREE.Vector3(0.04, 0.33, 0.24)
+      ]);
+      const tailWhiteMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(tailWhiteCurve, 20, 0.078, 10, false),
+        whiteMat
+      );
+      tailPivot.add(tailMesh, tailWhiteMesh);
 
       group.add(
-        marker, body, chest, belly, buttWhite, collar, bell,
+        marker, body, chest, belly, buttWhite, buttMarkGroup, collar, bell,
         head, cheekL, cheekR, muzzle, nose, browL, browR, eyeL, eyeR,
         earL, earInL, earR, earInR, tailPivot
       );
