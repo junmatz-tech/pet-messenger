@@ -1071,13 +1071,6 @@
             say('いま相手のところへ手紙を届けに行ってるよ〜！');
           }
         } else if (res.outing.status === "READY_TO_RETURN") {
-          const withinVisitWindow = outingStartedAt > 0 && (Date.now() - outingStartedAt) < 180000;
-          if (withinVisitWindow) {
-            bearGroup.visible = false;
-            state = 'OUTING_AWAY';
-            updateOutingUi(true);
-            return;
-          }
           setOutingStarted(0);
           updateOutingUi(false);
           if (!isCourierActive && (state === 'OUTING_AWAY' || state === 'OUTING_GO' || state === 'OUTING_EXITING' || state === 'GOING_TO_POST')) {
@@ -1989,6 +1982,8 @@
               doorForceOpen = false;
               if (sendOffBtnEl) sendOffBtnEl.style.display = 'none';
               statusEl.textContent = '状態: お部屋をさんぽ中';
+              const courierRole = senderRole === 'partner' ? 'owner' : 'partner';
+              callGas({ action: 'call_home', role: courierRole }).catch(() => {});
             }
           }
         }
