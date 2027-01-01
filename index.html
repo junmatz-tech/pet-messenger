@@ -561,8 +561,10 @@
 
     function createBearModel() {
       const group = new THREE.Group();
-      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff9ebb, roughness: 0.7 });
-      const hatMat = new THREE.MeshStandardMaterial({ color: 0x2b3a67 });
+      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff9ebb, roughness: 0.75 });
+      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xff758f, roughness: 0.8 });
+      const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff5f7, roughness: 0.8 });
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0x2b3a67, roughness: 0.6 });
 
       const marker = new THREE.Mesh(
         new THREE.RingGeometry(0.45, 0.58, 24),
@@ -571,30 +573,81 @@
       marker.rotation.x = -Math.PI / 2;
       marker.position.y = 0.05;
 
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.9, 0.7), pinkMat);
-      body.position.y = 0.55;
+      // ふっくらした体とお腹
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 20, 16), pinkMat);
+      body.scale.set(1.0, 1.12, 0.86);
+      body.position.y = 0.6;
       body.castShadow = true;
 
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.8, 0.8), pinkMat);
-      head.position.y = 1.35;
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), creamMat);
+      belly.scale.set(0.95, 1.08, 0.42);
+      belly.position.set(0, 0.58, 0.34);
+
+      // 手足としっぽ
+      const limbGeo = new THREE.SphereGeometry(0.16, 12, 10);
+      const armL = new THREE.Mesh(limbGeo, pinkMat);
+      armL.scale.set(0.85, 1.35, 0.85);
+      armL.position.set(-0.48, 0.74, 0.06);
+      armL.rotation.z = 0.45;
+      const armR = new THREE.Mesh(limbGeo, pinkMat);
+      armR.scale.set(0.85, 1.35, 0.85);
+      armR.position.set(0.48, 0.74, 0.06);
+      armR.rotation.z = -0.45;
+
+      const footL = new THREE.Mesh(limbGeo, pinkMat);
+      footL.scale.set(1.05, 0.85, 1.35);
+      footL.position.set(-0.24, 0.14, 0.14);
+      const footR = new THREE.Mesh(limbGeo, pinkMat);
+      footR.scale.set(1.05, 0.85, 1.35);
+      footR.position.set(0.24, 0.14, 0.14);
+
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), pinkMat);
+      tail.position.set(0, 0.36, -0.44);
+
+      // 丸い頭
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.49, 22, 18), pinkMat);
+      head.scale.set(1.12, 0.96, 1.0);
+      head.position.y = 1.4;
       head.castShadow = true;
 
-      const earGeo = new THREE.BoxGeometry(0.28, 0.28, 0.18);
+      // 丸い耳（外＋内側）
+      const earGeo = new THREE.SphereGeometry(0.18, 14, 12);
+      const earInGeo = new THREE.SphereGeometry(0.1, 12, 10);
       const earL = new THREE.Mesh(earGeo, pinkMat);
-      earL.position.set(-0.36, 1.8, 0);
+      earL.position.set(-0.42, 1.78, 0.02);
+      const earInL = new THREE.Mesh(earInGeo, innerEarMat);
+      earInL.position.set(-0.42, 1.78, 0.13);
+
       const earR = new THREE.Mesh(earGeo, pinkMat);
-      earR.position.set(0.36, 1.8, 0);
+      earR.position.set(0.42, 1.78, 0.02);
+      const earInR = new THREE.Mesh(earInGeo, innerEarMat);
+      earInR.position.set(0.42, 1.78, 0.13);
 
-      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.16, 16), hatMat);
-      hat.position.set(0, 1.82, 0.05);
+      // マズル（口周り）と黒い鼻
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), creamMat);
+      muzzle.scale.set(1.22, 0.88, 0.72);
+      muzzle.position.set(0, 1.28, 0.44);
 
-      const eyeGeo = new THREE.SphereGeometry(0.07, 12, 12);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), darkMat);
+      nose.scale.set(1.25, 0.85, 0.85);
+      nose.position.set(0, 1.33, 0.56);
+
+      // つぶらな目
+      const eyeGeo = new THREE.SphereGeometry(0.068, 12, 12);
       const eyeL = new THREE.Mesh(eyeGeo, darkMat);
-      eyeL.position.set(-0.2, 1.38, 0.41);
+      eyeL.position.set(-0.2, 1.46, 0.43);
       const eyeR = new THREE.Mesh(eyeGeo, darkMat);
-      eyeR.position.set(0.2, 1.38, 0.41);
+      eyeR.position.set(0.2, 1.46, 0.43);
 
-      group.add(marker, body, head, earL, earR, hat, eyeL, eyeR);
+      // 帽子（少し斜めにかぶせて可愛く）
+      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.16, 16), hatMat);
+      hat.position.set(0.05, 1.88, 0.05);
+      hat.rotation.z = -0.14;
+
+      group.add(
+        marker, body, belly, armL, armR, footL, footR, tail,
+        head, earL, earInL, earR, earInR, muzzle, nose, eyeL, eyeR, hat
+      );
       return group;
     }
 
@@ -655,7 +708,7 @@
 
     // 自分のペット（owner=柴犬 / partner=ピンクの熊）
     const bearGroup = senderRole === 'partner' ? createBearModel() : createShibaModel();
-    bearGroup.position.set(0.2, 0, 0.2);
+    bearGroup.position.set(0.2, 0, 2.1);
     scene.add(bearGroup);
 
     // 手紙配達に来る相手のペット
@@ -667,7 +720,7 @@
 
     // 行動制御
     let state = 'WANDERING';
-    let targetPos = new THREE.Vector3(0.2, 0, 0.2);
+    let targetPos = new THREE.Vector3(0.2, 0, 2.1);
     let waitTimer = 0;
     let happyTimer = 0;
     let pendingMessage = "";
@@ -699,8 +752,8 @@
           updateOutingUi(false);
           if (state === 'OUTING_AWAY' || state === 'OUTING_GO' || state === 'GOING_TO_POST') {
             bearGroup.visible = true;
-            bearGroup.position.set(2.4, 0, -2.4);
-            targetPos.set(0.2, 0, 0.2);
+            bearGroup.position.set(3.1, 0, -1.65);
+            targetPos.set(0.2, 0, 2.1);
             state = 'OUTING_RETURN';
             const note = res.outing.reward ? `（${res.outing.reward}もらったよ！）` : '';
             statusEl.textContent = '状態: お部屋へ帰宅中';
@@ -709,7 +762,7 @@
         } else if (res.outing.status === "HOME" && state !== 'OUTING_AWAY' && state !== 'OUTING_GO' && state !== 'GOING_TO_POST') {
           updateOutingUi(false);
           bearGroup.visible = true;
-          bearGroup.position.set(0.2, 0, 0.2);
+          bearGroup.position.set(0.2, 0, 2.1);
           state = 'WANDERING';
           statusEl.textContent = '状態: お部屋をさんぽ中';
           say('ふわ〜、いい天気だなあ');
@@ -1065,9 +1118,9 @@
         const dz = targetPos.z - bearGroup.position.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 0.25) {
-          state = 'OUTING_GO';
-          targetPos.set(2.4, 0, -2.4);
-          statusEl.textContent = '状態: 手紙を届けにお出かけ中';
+          state = 'OUTING_VIA';
+          targetPos.set(2.1, 0, 1.8);
+          statusEl.textContent = '状態: ドアへ向かってお出かけ中';
           say('手紙を持って、いってきまーす！');
 
           if (!sendDone) {
@@ -1084,6 +1137,16 @@
           }
         } else {
           moveTowards(targetPos, 2.5, delta, elapsed);
+        }
+      } else if (state === 'OUTING_VIA') {
+        const dx = targetPos.x - bearGroup.position.x;
+        const dz = targetPos.z - bearGroup.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.35) {
+          state = 'OUTING_GO';
+          targetPos.set(3.1, 0, -1.65);
+        } else {
+          moveTowards(targetPos, 2.6, delta, elapsed);
         }
       } else if (state === 'OUTING_GO') {
         const dx = targetPos.x - bearGroup.position.x;
@@ -1145,7 +1208,7 @@
 
       if (courierGroup.visible) {
         courierTimer -= delta;
-        const deliverySpot = new THREE.Vector3(-0.7, 0, 0.8);
+        const deliverySpot = new THREE.Vector3(0.2, 0, -1.85);
         const cDist = courierGroup.position.distanceTo(deliverySpot);
         if (cDist > 0.15) {
           const dir = new THREE.Vector3().subVectors(deliverySpot, courierGroup.position);
