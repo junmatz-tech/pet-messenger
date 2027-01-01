@@ -790,6 +790,84 @@
       return group;
     }
 
+    // 代走キャラクター（白ヤギさん：本人がお出かけ中の手紙送信を担当）
+    function createGoatModel() {
+      const group = new THREE.Group();
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfdfcf7, roughness: 0.85 });
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xdcc7a1, roughness: 0.6 });
+      const bellMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.65, roughness: 0.3 });
+      const strapMat = new THREE.MeshStandardMaterial({ color: 0x2a9d8f, roughness: 0.6 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 14), whiteMat);
+      body.scale.set(0.92, 0.88, 1.32);
+      body.position.set(0, 0.5, 0);
+      body.castShadow = true;
+
+      const legGeo = new THREE.CylinderGeometry(0.055, 0.045, 0.34, 10);
+      for (const [lx, lz] of [[-0.18, 0.24], [0.18, 0.24], [-0.18, -0.24], [0.18, -0.24]]) {
+        const leg = new THREE.Mesh(legGeo, whiteMat);
+        leg.position.set(lx, 0.17, lz);
+        group.add(leg);
+      }
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.36, 12), whiteMat);
+      neck.position.set(0, 0.78, 0.28);
+      neck.rotation.x = 0.4;
+
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 18), strapMat);
+      collar.rotation.x = Math.PI / 2 - 0.35;
+      collar.position.set(0, 0.74, 0.28);
+
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), bellMat);
+      bell.position.set(0, 0.64, 0.44);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), whiteMat);
+      head.scale.set(0.92, 0.95, 1.25);
+      head.position.set(0, 1.04, 0.44);
+      head.castShadow = true;
+
+      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 8), whiteMat);
+      beard.position.set(0, 0.82, 0.64);
+      beard.rotation.x = Math.PI - 0.25;
+
+      const earGeo = new THREE.SphereGeometry(0.09, 10, 8);
+      const earL = new THREE.Mesh(earGeo, whiteMat);
+      earL.scale.set(1.6, 0.55, 0.7);
+      earL.position.set(-0.26, 1.06, 0.36);
+      earL.rotation.z = 0.35;
+      const earR = new THREE.Mesh(earGeo, whiteMat);
+      earR.scale.set(1.6, 0.55, 0.7);
+      earR.position.set(0.26, 1.06, 0.36);
+      earR.rotation.z = -0.35;
+
+      const hornGeo = new THREE.ConeGeometry(0.045, 0.22, 8);
+      const hornL = new THREE.Mesh(hornGeo, hornMat);
+      hornL.position.set(-0.11, 1.28, 0.34);
+      hornL.rotation.x = -0.45;
+      const hornR = new THREE.Mesh(hornGeo, hornMat);
+      hornR.position.set(0.11, 1.28, 0.34);
+      hornR.rotation.x = -0.45;
+
+      const eyeGeo = new THREE.SphereGeometry(0.042, 10, 10);
+      const eyeL = new THREE.Mesh(eyeGeo, darkMat);
+      eyeL.position.set(-0.16, 1.08, 0.66);
+      const eyeR = new THREE.Mesh(eyeGeo, darkMat);
+      eyeR.position.set(0.16, 1.08, 0.66);
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 8), whiteMat);
+      tail.position.set(0, 0.66, -0.52);
+      tail.rotation.x = 0.55;
+
+      group.add(body, neck, collar, bell, head, beard, earL, earR, hornL, hornR, eyeL, eyeR, tail);
+      return group;
+    }
+
+    const goatGroup = createGoatModel();
+    goatGroup.visible = false;
+    scene.add(goatGroup);
+    let goatState = 'HIDDEN'; // 'HIDDEN' | 'GOING_POST' | 'EXITING'
+    let goatTimer = 0;
+
     // 自分のペット（owner=柴犬 / partner=ピンクの熊）
     const bearGroup = senderRole === 'partner' ? createBearModel() : createShibaModel();
     bearGroup.position.set(0.2, 0, 2.1);
@@ -1062,6 +1140,19 @@
       mailModal.style.display = 'none';
       mailInput.value = '';
 
+      if (!bearGroup.visible || state === 'OUTING_AWAY' || state === 'OUTING_GO' || state === 'OUTING_EXITING') {
+        // 本人が留守のときは、代走の白ヤギさんがポストへ行ってからドアを出て届ける
+        goatGroup.visible = true;
+        goatGroup.position.set(4.35, 0, -1.65);
+        goatState = 'GOING_POST';
+        goatTimer = 0;
+        doorForceOpen = true;
+        statusEl.textContent = '状態: 白ヤギさんが代走中！';
+        say('（白ヤギ）メェ〜！留守番の代わりに届けてくるね！');
+        callGas({ action: "send", message: msg, role: senderRole }).catch(() => {});
+        return;
+      }
+
       if (state === 'SLEEPING') {
         wakeUpFromSleep();
       }
@@ -1070,7 +1161,7 @@
       state = 'GOING_TO_POST';
       targetPos.set(-1.2, 0, 1.35);
       statusEl.textContent = '状態: ポストへ向かい中';
-      say('ラジャー！ポストまで走っていくね！');
+      say('ラジャー！ポストまで走っていくね！');say('ラジャー！ポストまで走っていくね！');
     };
 
     async function checkMailAtPost() {
@@ -1081,26 +1172,40 @@
         if (result.status === "ok" && Array.isArray(result.messages) && result.messages.length > 0) {
           receivedLetters.unshift(...result.messages);
           renderInbox();
-          state = 'HAPPY';
-          happyTimer = 4.5;
-          if (state === 'SLEEPING') {
-            wakeUpFromSleep({ x: 1.9, z: 2.2 }, 60.0);
-          }
-          courierGroup.position.set(4.55, 0, -1.65);
-          courierGroup.visible = true;
-          courierState = 'ENTER_WAIT';
-          courierDoorWait = 0.7;
-          courierTimer = 180.0; // 3分（180秒）操作がなければ自動的に帰る
-          doorForceOpen = true;
-          if (sendOffBtnEl) sendOffBtnEl.style.display = 'inline-block';
           const courierName = senderRole === 'partner' ? '柴犬' : 'ピンクのくま';
-          statusEl.textContent = `状態: ${courierName}が遊びに来た！`;
-          say(`${courierName}が手紙を届けてくれたよ！「${result.messages[0].body.slice(0, 18)}…」`);
+          const alreadyHere = courierGroup.visible && courierState === 'STAYING';
+          if (alreadyHere) {
+            // すでに部屋にいるゲストはいったん消さず、そのまま滞在を延長する
+            courierTimer = 180.0;
+            courierHappyTimer = 2.0;
+            say(`${courierName}に新しい手紙をもらったよ！「${result.messages[0].body.slice(0, 18)}…」`);
+          } else {
+            if (state === 'SLEEPING') {
+              wakeUpFromSleep({ x: 1.9, z: 2.2 }, 60.0);
+            }
+            if (bearGroup.visible) {
+              state = 'HAPPY';
+              happyTimer = 4.5;
+            }
+            courierGroup.position.set(4.55, 0, -1.65);
+            courierGroup.visible = true;
+            courierState = 'ENTER_WAIT';
+            courierDoorWait = 0.7;
+            courierTimer = 180.0; // 3分（180秒）操作がなければ自動的に帰る
+            doorForceOpen = true;
+            if (sendOffBtnEl) sendOffBtnEl.style.display = 'inline-block';
+            statusEl.textContent = `状態: ${courierName}が遊びに来た！`;
+            say(`${courierName}が手紙を届けてくれたよ！「${result.messages[0].body.slice(0, 18)}…」`);
+          }
         } else {
-          state = 'WANDERING';
-          statusEl.textContent = '状態: お部屋をさんぽ中';
+          if (bearGroup.visible) {
+            state = 'WANDERING';
+            statusEl.textContent = '状態: お部屋をさんぽ中';
+            pickRandomTarget();
+          } else {
+            statusEl.textContent = '状態: お出かけ中（手渡し待ち）';
+          }
           say('まだ新しい手紙は届いていないみたいだよ');
-          pickRandomTarget();
         }
       } catch (e) {
         state = 'WANDERING';
@@ -1779,6 +1884,29 @@
               statusEl.textContent = '状態: お部屋をさんぽ中';
             }
           }
+        }
+      }
+
+      if (goatGroup.visible) {
+        goatTimer += delta;
+        const postSpot = new THREE.Vector3(-1.2, 0, 1.35);
+        const exitSpot = new THREE.Vector3(4.65, 0, -1.65);
+        const dest = goatState === 'GOING_POST' ? postSpot : exitSpot;
+        const dir = new THREE.Vector3(dest.x - goatGroup.position.x, 0, dest.z - goatGroup.position.z);
+        const dist = dir.length();
+        if (dist > 0.3) {
+          dir.normalize();
+          goatGroup.position.addScaledVector(dir, 2.7 * delta);
+          goatGroup.rotation.y = Math.atan2(dir.x, dir.z);
+          goatGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.14;
+        } else if (goatState === 'GOING_POST') {
+          goatState = 'EXITING';
+          say('（白ヤギ）手紙を受け取ったよ、メェ〜！');
+        } else {
+          goatGroup.visible = false;
+          goatState = 'HIDDEN';
+          doorForceOpen = false;
+          statusEl.textContent = bearGroup.visible ? '状態: お部屋をさんぽ中' : '状態: お出かけ中（手渡し待ち）';
         }
       }
 
