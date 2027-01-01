@@ -1689,7 +1689,11 @@
           }
         } else if (courierState === 'STAYING') {
           courierTimer -= delta;
-          courierGroup.lookAt(bearGroup.position.x, 0, bearGroup.position.z);
+          courierGroup.rotation.set(
+            0,
+            Math.atan2(bearGroup.position.x - courierGroup.position.x, bearGroup.position.z - courierGroup.position.z),
+            0
+          );
           if (courierHappyTimer > 0) {
             courierHappyTimer -= delta;
             courierGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.35;
@@ -1718,8 +1722,16 @@
           courierInteractTimer += delta;
           if (courierInteractTimer >= 6.0 && state === 'WANDERING') {
             courierInteractTimer = 0;
-            bearGroup.lookAt(courierGroup.position.x, 0, courierGroup.position.z);
-            courierGroup.lookAt(bearGroup.position.x, 0, bearGroup.position.z);
+            bearGroup.rotation.set(
+              0,
+              Math.atan2(courierGroup.position.x - bearGroup.position.x, courierGroup.position.z - bearGroup.position.z),
+              0
+            );
+            courierGroup.rotation.set(
+              0,
+              Math.atan2(bearGroup.position.x - courierGroup.position.x, bearGroup.position.z - courierGroup.position.z),
+              0
+            );
             courierHappyTimer = 1.8;
             currentHappyMode = 'JUMP';
             state = 'HAPPY';
