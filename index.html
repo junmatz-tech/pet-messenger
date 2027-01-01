@@ -226,6 +226,7 @@
     <div class="header-actions">
       <button class="small-btn" id="btn-send-off" style="display:none; background:#ffd166; color:#5c4938;">👋 お見送り</button>
       <button class="small-btn" id="btn-call-home" style="background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
+      <button class="small-btn" id="btn-room">🏠 模様替え</button>
       <button class="small-btn" id="btn-inbox">手紙箱 (0)</button>
       <button class="small-btn" id="btn-reset-cam">視点リセット</button>
     </div>
@@ -239,6 +240,15 @@
     <button class="action-btn" id="btn-pet">👋 なでる</button>
     <button class="action-btn" id="btn-treat">🍪 おやつ</button>
     <button class="action-btn" id="btn-sleep" style="background:#a8dadc; color:#1d3557;">💤 ねる</button>
+  </div>
+
+  <!-- お部屋模様替えモーダル -->
+  <div class="modal-backdrop" id="room-modal">
+    <div class="modal-card">
+      <h3>お部屋を模様替えする</h3>
+      <div id="room-choices" style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:14px;"></div>
+      <button id="btn-close-room" style="width:100%; padding:12px; border:none; border-radius:12px; background:#e0d8d0; color:#5c4938; font-weight:bold; cursor:pointer;">閉じる</button>
+    </div>
   </div>
 
   <!-- おやつ・飲み物選択モーダル -->
@@ -610,6 +620,157 @@
     let doorHoldOpenTimer = 0;
     let doorCloseDelayTimer = 0;
     let doorForceOpen = false;
+
+    // 5種類のお部屋テーマ（家具の配置や当たり判定はそのまま）
+    const ROOM_THEMES = [
+      {
+        id: 'washitsu',
+        label: '🍵 ほっこり和室',
+        bg: 0xf3ece4,
+        floor: 0xd4a373,
+        wall: 0xfaedcd,
+        rug: 0xfefae0,
+        winGlass: 0xa8dadc,
+        winEmissive: 0x4ea8de,
+        winFrame: 0x8d5524,
+        tableWood: 0x8d5524,
+        tableDark: 0x6f421c,
+        zabuton: 0xe9c46a,
+        tansu: 0x7f4f24,
+        shelf: 0x9c6644,
+        doorLeaf: 0xb07d4f,
+        lightColor: 0xfff5e8,
+        lightIntensity: 1.5
+      },
+      {
+        id: 'cafe',
+        label: '☕ レトロカフェ',
+        bg: 0xdfd3c3,
+        floor: 0x6f4e37,
+        wall: 0xede0d4,
+        rug: 0x386641,
+        winGlass: 0xbde0fe,
+        winEmissive: 0x457b9d,
+        winFrame: 0x4a3222,
+        tableWood: 0x5c3a21,
+        tableDark: 0x3e2716,
+        zabuton: 0xbc6c25,
+        tansu: 0x4a3222,
+        shelf: 0x5c3a21,
+        doorLeaf: 0x5c3a21,
+        lightColor: 0xffe8cc,
+        lightIntensity: 1.35
+      },
+      {
+        id: 'nordic',
+        label: '🌲 北欧ナチュラル',
+        bg: 0xe8eff2,
+        floor: 0xe6ccb2,
+        wall: 0xd8e2dc,
+        rug: 0xffffff,
+        winGlass: 0xcaf0f8,
+        winEmissive: 0x90e0ef,
+        winFrame: 0xf8f9fa,
+        tableWood: 0xddb892,
+        tableDark: 0xb08968,
+        zabuton: 0xf4a261,
+        tansu: 0xf8f9fa,
+        shelf: 0xe9ecef,
+        doorLeaf: 0xddb892,
+        lightColor: 0xffffff,
+        lightIntensity: 1.55
+      },
+      {
+        id: 'sakura',
+        label: '🌸 さくらピンク',
+        bg: 0xfceef2,
+        floor: 0xf3d5c0,
+        wall: 0xffe5ec,
+        rug: 0xffc2d1,
+        winGlass: 0xcde7f0,
+        winEmissive: 0x8ecae6,
+        winFrame: 0xd4a373,
+        tableWood: 0xe6b8a2,
+        tableDark: 0xc99680,
+        zabuton: 0xff8fab,
+        tansu: 0xf5cac3,
+        shelf: 0xf7d6e0,
+        doorLeaf: 0xe6b8a2,
+        lightColor: 0xfff0f5,
+        lightIntensity: 1.5
+      },
+      {
+        id: 'night',
+        label: '🌙 夜ふかし書斎',
+        bg: 0x1b263b,
+        floor: 0x41362a,
+        wall: 0x2b3a55,
+        rug: 0x778da9,
+        winGlass: 0x0d1b2a,
+        winEmissive: 0x1d3557,
+        winFrame: 0x3d2b1f,
+        tableWood: 0x5c3d2e,
+        tableDark: 0x3b261d,
+        zabuton: 0xe09f3e,
+        tansu: 0x4a3228,
+        shelf: 0x4a3228,
+        doorLeaf: 0x4a3228,
+        lightColor: 0xffd6a5,
+        lightIntensity: 1.15
+      }
+    ];
+
+    const ROOM_THEME_KEY = `pet_room_theme_${senderRole}`;
+
+    function applyRoomTheme(themeId, announce = false) {
+      const theme = ROOM_THEMES.find(t => t.id === themeId) || ROOM_THEMES[0];
+      scene.background.setHex(theme.bg);
+      floor.material.color.setHex(theme.floor);
+      wallMat.color.setHex(theme.wall);
+      rug.material.color.setHex(theme.rug);
+      winGlass.material.color.setHex(theme.winGlass);
+      winGlass.material.emissive.setHex(theme.winEmissive);
+      winFrameMat.color.setHex(theme.winFrame);
+      tableWoodMat.color.setHex(theme.tableWood);
+      tableDarkMat.color.setHex(theme.tableDark);
+      zabutonMat.color.setHex(theme.zabuton);
+      tansuMat.color.setHex(theme.tansu);
+      shelfMat.color.setHex(theme.shelf);
+      doorLeaf.material.color.setHex(theme.doorLeaf);
+      ambientLight.color.setHex(theme.lightColor);
+      ambientLight.intensity = theme.lightIntensity;
+      localStorage.setItem(ROOM_THEME_KEY, theme.id);
+      if (announce) {
+        say(`お部屋を「${theme.label}」に模様替えしたよ！`);
+      }
+    }
+
+    const roomModal = document.getElementById('room-modal');
+    const roomChoicesEl = document.getElementById('room-choices');
+
+    function renderRoomChoices() {
+      roomChoicesEl.innerHTML = '';
+      ROOM_THEMES.forEach((theme) => {
+        const btn = document.createElement('button');
+        btn.textContent = theme.label;
+        btn.style.cssText = 'padding:12px; border:1px solid #eeddd3; border-radius:12px; background:#fff7ed; color:#4a3b32; font-size:14px; font-weight:bold; cursor:pointer; text-align:left;';
+        btn.onclick = () => {
+          applyRoomTheme(theme.id, true);
+          roomModal.style.display = 'none';
+        };
+        roomChoicesEl.appendChild(btn);
+      });
+    }
+    renderRoomChoices();
+
+    document.getElementById('btn-room').onclick = () => {
+      roomModal.style.display = 'flex';
+    };
+    document.getElementById('btn-close-room').onclick = () => {
+      roomModal.style.display = 'none';
+    };
+
+    applyRoomTheme(localStorage.getItem(ROOM_THEME_KEY) || 'washitsu', false);
 
     // 歩行の当たり判定リスト（ちゃぶ台は少し余裕を持たせて乗らないようにする）
     const OBSTACLES = [
