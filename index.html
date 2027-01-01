@@ -773,17 +773,27 @@
       earInR.position.set(0.31, 1.63, 0.3);
       earInR.rotation.z = -0.22;
 
-      // くるんと丸まった太めの巻き尾（背中側に向けて前向きに巻き込む形）
-      const tailGroup = new THREE.Group();
-      const tailRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.095, 10, 20, Math.PI * 1.55), furMat);
-      tailRing.rotation.y = Math.PI / 2;
-      tailRing.rotation.z = -0.52; // 背中側（前方）へ巻き込む角度
-      tailGroup.add(tailRing);
-      tailGroup.position.set(0, 0.94, -0.44);
+      // 柴犬らしい丸くて白いお尻（柴尻）
+      const buttWhite = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), whiteMat);
+      buttWhite.scale.set(0.95, 0.82, 0.55);
+      buttWhite.position.set(0, 0.48, -0.45);
+
+      // くるんと丸まった太めの巻き尾（お尻から立ち上がり、背中側＝前方へ巻き込む軌道）
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.72, -0.52),
+        new THREE.Vector3(0, 0.94, -0.62),
+        new THREE.Vector3(0, 1.14, -0.46),
+        new THREE.Vector3(0.04, 1.04, -0.26),
+        new THREE.Vector3(0.06, 0.88, -0.35)
+      ]);
+      const tailGroup = new THREE.Mesh(
+        new THREE.TubeGeometry(tailCurve, 24, 0.095, 12, false),
+        furMat
+      );
       tailGroup.castShadow = true;
 
       group.add(
-        marker, body, chest, belly, collar, bell,
+        marker, body, chest, belly, buttWhite, collar, bell,
         head, cheekL, cheekR, muzzle, nose, browL, browR, eyeL, eyeR,
         earL, earInL, earR, earInR, tailGroup
       );
