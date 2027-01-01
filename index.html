@@ -187,6 +187,7 @@
     <button class="action-btn" id="btn-receive">📬 受信チェック</button>
     <button class="action-btn" id="btn-pet">👋 なでる</button>
     <button class="action-btn" id="btn-treat">🍪 おやつ</button>
+    <button class="action-btn" id="btn-sleep" style="background:#a8dadc; color:#1d3557;">💤 ねる</button>
     <button class="action-btn" id="btn-call-home" style="display:none; background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
   </div>
 
@@ -780,6 +781,57 @@
     bearGroup.position.set(0.2, 0, 2.1);
     scene.add(bearGroup);
 
+    // お布団セット（敷布団・水色の枕・水玉の掛け布団）
+    const futonGroup = new THREE.Group();
+    const shikibuton = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 0.14, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.9 })
+    );
+    shikibuton.position.y = 0.07;
+    shikibuton.receiveShadow = true;
+
+    const pillow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.18, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0xa8dadc, roughness: 0.85 })
+    );
+    pillow.position.set(0, 0.21, -0.68);
+    pillow.castShadow = true;
+
+    const kakebuton = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 0.24, 1.32),
+      new THREE.MeshStandardMaterial({ color: 0x8ecae6, roughness: 0.85 })
+    );
+    kakebuton.position.set(0, 0.24, 0.26);
+    kakebuton.castShadow = true;
+
+    futonGroup.add(shikibuton, pillow, kakebuton);
+    futonGroup.position.set(1.9, 0, 1.2);
+    futonGroup.visible = false;
+    scene.add(futonGroup);
+
+    // 寝ているときの「zZz」表示
+    function createZzzSprite() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'bold 54px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#5c4938';
+      ctx.lineWidth = 6;
+      ctx.strokeText('zZz', 14, 80);
+      ctx.fillText('zZz', 14, 80);
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(0.7, 0.7, 1);
+      return sprite;
+    }
+    const zzzSprite = createZzzSprite();
+    zzzSprite.position.set(1.9, 1.35, 0.6);
+    zzzSprite.visible = false;
+    scene.add(zzzSprite);
+
     // 手紙配達に来る相手のペット
     const courierGroup = senderRole === 'partner' ? createShibaModel() : createBearModel();
     courierGroup.position.set(-2.6, 0, 2.6);
@@ -1108,9 +1160,44 @@
       treatModal.style.display = 'none';
     };
 
+    const sleepBtn = document.getElementById('btn-sleep');
+    sleepBtn.onclick = () => {
+      if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
+        say('いまお出かけ中だから、お部屋にはいないみたい…');
+        return;
+      }
+      if (state === 'SLEEPING') {
+        // 起きる
+        state = 'WANDERING';
+        futonGroup.visible = false;
+        zzzSprite.visible = false;
+        bearGroup.rotation.x = 0;
+        bearGroup.rotation.z = 0;
+        bearGroup.position.set(1.9, 0, 2.2);
+        sleepBtn.textContent = '💤 ねる';
+        statusEl.textContent = '状態: お部屋をさんぽ中';
+        say('ふわ〜、よく寝た〜！すっきりしたよ');
+        pickRandomTarget();
+      } else {
+        // お布団を敷いて寝る
+        state = 'SLEEPING';
+        futonGroup.visible = true;
+        zzzSprite.visible = true;
+        bearGroup.position.set(1.9, 0.34, 0.72);
+        bearGroup.rotation.set(-Math.PI / 2.2, 0, 0);
+        sleepBtn.textContent = '☀️ おきる';
+        statusEl.textContent = '状態: お布団ですやすや';
+        say('すやすや… お布団あったかいなぁ… zZz');
+      }
+    };
+
     document.getElementById('btn-pet').onclick = () => {
       if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
         say('いまお出かけ中だから、お部屋にはいないみたい…');
+        return;
+      }
+      if (state === 'SLEEPING') {
+        say('すやすや…（気持ちよさそうに寝ているみたい）');
         return;
       }
       currentHappyMode = 'JUMP';
@@ -1254,6 +1341,9 @@
         } else {
           moveTowards(targetPos, 2.5, delta, elapsed);
         }
+      } else if (state === 'SLEEPING') {
+        bearGroup.position.y = 0.34 + Math.sin(elapsed * 2.2) * 0.025;
+        zzzSprite.position.y = 1.25 + Math.sin(elapsed * 2.0) * 0.14;
       } else if (state === 'HAPPY') {
         happyTimer -= delta;
         if (currentHappyMode === 'RUB') {
