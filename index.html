@@ -349,37 +349,69 @@
     rug.receiveShadow = true;
     roomGroup.add(rug);
 
+    // 奥の壁に窓（木枠＋格子＋空色のガラス）
+    const windowGroup = new THREE.Group();
+    const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.7 });
+    const winGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 1.3, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xa8dadc, emissive: 0x4ea8de, emissiveIntensity: 0.25, roughness: 0.2 })
+    );
+    const winTop = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 0.16), winFrameMat);
+    winTop.position.y = 0.7;
+    const winBottom = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 0.22), winFrameMat);
+    winBottom.position.y = -0.7;
+    const winLeft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 0.16), winFrameMat);
+    winLeft.position.x = -1.09;
+    const winRight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 0.16), winFrameMat);
+    winRight.position.x = 1.09;
+    const winBarV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.32, 0.1), winFrameMat);
+    const winBarH = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.06, 0.1), winFrameMat);
+    windowGroup.add(winGlass, winTop, winBottom, winLeft, winRight, winBarV, winBarH);
+    windowGroup.position.set(1.3, 2.05, -3.77);
+    roomGroup.add(windowGroup);
+
+    // 詳細ポスト（台座・支柱・本体・投函口・フタ・横の旗）
     const postGroup = new THREE.Group();
-    const postStand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.08, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0x6c584c })
-    );
-    postStand.position.y = 0.5;
-    const postBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.45, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xd62828 })
-    );
-    postBox.position.y = 1.1;
+    const postMetalMat = new THREE.MeshStandardMaterial({ color: 0x5c4938, roughness: 0.6 });
+    const postRedMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.45 });
+    const postBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 16), postMetalMat);
+    postBase.position.y = 0.04;
+    const postStand = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.96, 12), postMetalMat);
+    postStand.position.y = 0.52;
+    const postBox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.46), postRedMat);
+    postBox.position.y = 1.12;
     postBox.castShadow = true;
-    postGroup.add(postStand, postBox);
+    const postRoof = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.52), postRedMat);
+    postRoof.position.y = 1.35;
+    const postSlot = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.04), new THREE.MeshStandardMaterial({ color: 0x2b1d14 }));
+    postSlot.position.set(0, 1.2, 0.23);
+    const postFlag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.14), new THREE.MeshStandardMaterial({ color: 0xffd166 }));
+    postFlag.position.set(0.34, 1.24, 0.08);
+    postGroup.add(postBase, postStand, postBox, postRoof, postSlot, postFlag);
     postGroup.position.set(-2.6, 0, 2.6);
     roomGroup.add(postGroup);
 
-    // ちゃぶ台（中心 0.2, 0.2 / 天板高さ 0.46）
+    // ちゃぶ台（天板＋縁リング＋幕板＋4本脚）
     const tableGroup = new THREE.Group();
-    const tableTop = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.05, 1.05, 0.08, 28),
-      new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.65 })
-    );
+    const tableWoodMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.55 });
+    const tableDarkMat = new THREE.MeshStandardMaterial({ color: 0x6f421c, roughness: 0.7 });
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.08, 32), tableWoodMat);
     tableTop.position.y = 0.44;
     tableTop.castShadow = true;
     tableTop.receiveShadow = true;
-    const tableLeg = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.55, 0.4, 16),
-      new THREE.MeshStandardMaterial({ color: 0x6f421c, roughness: 0.75 })
-    );
-    tableLeg.position.y = 0.2;
-    tableGroup.add(tableTop, tableLeg);
+    const tableRim = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.035, 10, 36), tableDarkMat);
+    tableRim.rotation.x = Math.PI / 2;
+    tableRim.position.y = 0.44;
+    const tableApron = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.07, 24), tableDarkMat);
+    tableApron.position.y = 0.37;
+    tableGroup.add(tableTop, tableRim, tableApron);
+    const legOffsets = [[-0.52, -0.52], [0.52, -0.52], [-0.52, 0.52], [0.52, 0.52]];
+    for (const [lx, lz] of legOffsets) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.4, 10), tableDarkMat);
+      leg.position.set(lx, 0.2, lz);
+      leg.castShadow = true;
+      tableGroup.add(leg);
+    }
     tableGroup.position.set(0.2, 0, 0.2);
     roomGroup.add(tableGroup);
 
@@ -391,22 +423,59 @@
     zabutonB.position.set(0.2, 0.04, -1.25);
     roomGroup.add(zabutonA, zabutonB);
 
-    // たんす・本棚・観葉植物
-    const tansu = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 1.15, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0x7f4f24, roughness: 0.75 })
-    );
-    tansu.position.set(-2.6, 0.575, -3.35);
-    tansu.castShadow = true;
-    roomGroup.add(tansu);
+    // 詳細たんす（本体＋台輪＋引き出し3段＋真鍮取っ手）
+    const tansuGroup = new THREE.Group();
+    const tansuMat = new THREE.MeshStandardMaterial({ color: 0x7f4f24, roughness: 0.7 });
+    const tansuBase = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 0.7), new THREE.MeshStandardMaterial({ color: 0x5c3a1a }));
+    tansuBase.position.y = 0.05;
+    const tansuBody = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.08, 0.65), tansuMat);
+    tansuBody.position.y = 0.64;
+    tansuBody.castShadow = true;
+    tansuGroup.add(tansuBase, tansuBody);
+    const knobMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, metalness: 0.55, roughness: 0.35 });
+    for (let i = 0; i < 3; i++) {
+      const dy = 0.32 + i * 0.34;
+      const drawer = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, 0.04), new THREE.MeshStandardMaterial({ color: 0x9c6644 }));
+      drawer.position.set(0, dy, 0.33);
+      const knobL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), knobMat);
+      knobL.position.set(-0.38, dy, 0.37);
+      const knobR = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), knobMat);
+      knobR.position.set(0.38, dy, 0.37);
+      tansuGroup.add(drawer, knobL, knobR);
+    }
+    tansuGroup.position.set(-2.6, 0, -3.35);
+    roomGroup.add(tansuGroup);
 
-    const bookshelf = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 1.5, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.75 })
-    );
-    bookshelf.position.set(-3.35, 0.75, -1.1);
-    bookshelf.castShadow = true;
-    roomGroup.add(bookshelf);
+    // 詳細本棚（枠板＋棚板＋色とりどりの本）
+    const shelfGroup = new THREE.Group();
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.75 });
+    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 1.5), shelfMat);
+    shelfBack.position.set(-0.28, 0.75, 0);
+    const shelfSideL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.5, 0.08), shelfMat);
+    shelfSideL.position.set(0, 0.75, -0.71);
+    const shelfSideR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.5, 0.08), shelfMat);
+    shelfSideR.position.set(0, 0.75, 0.71);
+    shelfGroup.add(shelfBack, shelfSideL, shelfSideR);
+    const bookColors = [0xe76f51, 0x2a9d8f, 0xe9c46a, 0x457b9d, 0xf4a261, 0x6d597a];
+    for (let s = 0; s < 4; s++) {
+      const sy = 0.06 + s * 0.46;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 1.46), shelfMat);
+      plank.position.set(0, sy, 0);
+      shelfGroup.add(plank);
+      if (s < 3) {
+        for (let b = 0; b < 5; b++) {
+          const bh = 0.24 + ((s * 3 + b) % 3) * 0.05;
+          const book = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, bh, 0.12),
+            new THREE.MeshStandardMaterial({ color: bookColors[(s * 5 + b) % bookColors.length], roughness: 0.7 })
+          );
+          book.position.set(0.04, sy + 0.03 + bh / 2, -0.48 + b * 0.22);
+          shelfGroup.add(book);
+        }
+      }
+    }
+    shelfGroup.position.set(-3.35, 0, -1.1);
+    roomGroup.add(shelfGroup);
 
     const plantGroup = new THREE.Group();
     const pot = new THREE.Mesh(
@@ -447,13 +516,13 @@
     roomGroup.add(doorFrame, doorPivot);
     let doorAngle = 0;
 
-    // 歩行の当たり判定リスト
+    // 歩行の当たり判定リスト（ちゃぶ台は少し余裕を持たせて乗らないようにする）
     const OBSTACLES = [
-      { type: 'circle', x: 0.2, z: 0.2, r: 1.25 },
+      { type: 'circle', x: 0.2, z: 0.2, r: 1.48 },
       { type: 'box', minX: -3.45, maxX: -1.75, minZ: -3.85, maxZ: -2.85 },
       { type: 'box', minX: -3.85, maxX: -2.85, minZ: -1.95, maxZ: -0.25 },
-      { type: 'circle', x: -3.2, z: 3.1, r: 0.65 },
-      { type: 'circle', x: -2.6, z: 2.6, r: 0.65 }
+      { type: 'circle', x: -3.2, z: 3.1, r: 0.72 },
+      { type: 'circle', x: -2.6, z: 2.6, r: 0.72 }
     ];
 
     function resolveObstacles(pos, padding = 0.45) {
@@ -693,11 +762,15 @@
     }
 
     function isHitBear(clientX, clientY) {
+      setPointerNdc(clientX, clientY);
+      raycaster.setFromCamera(pointer, camera);
+      if (courierGroup.visible) {
+        const cHits = raycaster.intersectObjects(courierGroup.children, true);
+        if (cHits.length > 0) return true;
+      }
       if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
         return false;
       }
-      setPointerNdc(clientX, clientY);
-      raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(bearGroup.children, true);
       return hits.length > 0;
     }
@@ -777,7 +850,7 @@
           happyTimer = 4.5;
           courierGroup.position.set(-2.6, 0, 2.6);
           courierGroup.visible = true;
-          courierTimer = 6.0;
+          courierTimer = 300.0;
           const courierName = senderRole === 'partner' ? '柴犬' : 'ピンクのくま';
           statusEl.textContent = `状態: ${courierName}が配達に来た！`;
           say(`${courierName}が手紙を届けてくれたよ！「${result.messages[0].body.slice(0, 18)}…」`);
@@ -1079,6 +1152,8 @@
           dir.y = 0;
           dir.normalize();
           courierGroup.position.addScaledVector(dir, 2.2 * delta);
+          resolveObstacles(courierGroup.position, 0.55);
+          resolveObstacles(courierGroup.position, 0.55);
           courierGroup.rotation.y = Math.atan2(dir.x, dir.z);
           courierGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.14;
         } else {
@@ -1121,9 +1196,8 @@
         bearGroup.position.addScaledVector(direction, speed * delta);
         bearGroup.rotation.y = Math.atan2(direction.x, direction.z);
       }
-      if (state === 'WANDERING') {
-        resolveObstacles(bearGroup.position, 0.45);
-      }
+      resolveObstacles(bearGroup.position, 0.55);
+      resolveObstacles(bearGroup.position, 0.55);
       bearGroup.position.y = Math.abs(Math.sin(elapsed * 12)) * 0.12;
       bearGroup.rotation.z = Math.sin(elapsed * 12) * 0.08;
     }
