@@ -858,6 +858,7 @@
     let waitTimer = 0;
     let happyTimer = 0;
     let sleepTimer = 0;
+    let sleepCooldown = 0;
     let goingToPostTimer = 0;
     let checkingPostTimer = 0;
     let pendingMessage = "";
@@ -1128,15 +1129,16 @@
       }
     }
 
-    function wakeUpFromSleep(nextPos = null) {
+    function wakeUpFromSleep(nextPos = null, cooldownSec = 30.0) {
+      sleepTimer = 0;
+      sleepCooldown = Math.max(sleepCooldown, cooldownSec);
       futonGroup.visible = false;
       zzzSprite.visible = false;
-      bearGroup.rotation.x = 0;
-      bearGroup.rotation.z = 0;
+      bearGroup.rotation.set(0, bearGroup.rotation.y, 0);
       if (nextPos) {
         bearGroup.position.set(nextPos.x, 0, nextPos.z);
       } else {
-        bearGroup.position.y = 0;
+        bearGroup.position.set(1.9, 0, 2.2);
       }
       if (sleepBtn) {
         sleepBtn.textContent = '💤 ねる';
@@ -1193,7 +1195,7 @@
             return;
           }
           if (state === 'SLEEPING') {
-            wakeUpFromSleep();
+            wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
           }
 
           buildTreatMesh(item);
@@ -1289,6 +1291,9 @@
 
       if (petRubAccum >= 24) {
         petRubAccum = 0;
+        if (state === 'SLEEPING') {
+          wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
+        }
         currentHappyMode = 'RUB';
         state = 'HAPPY';
         happyTimer = 1.6;
@@ -1304,6 +1309,9 @@
       controls.enabled = true;
 
       if (totalMove < 8 && currentHappyMode !== 'RUB') {
+        if (state === 'SLEEPING') {
+          wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
+        }
         currentHappyMode = 'POKE';
         state = 'HAPPY';
         happyTimer = 1.6;
@@ -1320,6 +1328,10 @@
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
 
+      if (sleepCooldown > 0) {
+        sleepCooldown = Math.max(0, sleepCooldown - delta);
+      }
+
       if (state === 'WANDERING') {
         if (waitTimer > 0) {
           waitTimer -= delta;
@@ -1328,7 +1340,7 @@
         } else {
           const dist = bearGroup.position.distanceTo(targetPos);
           if (dist < 0.15) {
-            if (Math.random() < 0.16) {
+            if (sleepCooldown <= 0 && Math.random() < 0.08) {
               enterSleep(true);
             } else {
               waitTimer = 1.5 + Math.random() * 2.0;
