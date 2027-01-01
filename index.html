@@ -1263,8 +1263,7 @@
         return;
       }
       if (state === 'SLEEPING') {
-        say('すやすや…（気持ちよさそうに寝ているみたい）');
-        return;
+        wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
       }
       currentHappyMode = 'JUMP';
       state = 'HAPPY';
@@ -1330,6 +1329,16 @@
 
       if (sleepCooldown > 0) {
         sleepCooldown = Math.max(0, sleepCooldown - delta);
+      }
+
+      // 安全装置：SLEEPING以外なのに寝姿勢やお布団が残っていたら即リセットする
+      if (state !== 'SLEEPING' && (futonGroup.visible || zzzSprite.visible || Math.abs(bearGroup.rotation.x) > 0.01)) {
+        futonGroup.visible = false;
+        zzzSprite.visible = false;
+        bearGroup.rotation.x = 0;
+        if (sleepBtn) {
+          sleepBtn.textContent = '💤 ねる';
+        }
       }
 
       if (state === 'WANDERING') {
