@@ -850,8 +850,17 @@
       shelfGroup.visible = isWashitsu;
       plantGroup.visible = isWashitsu;
 
-      const addMesh = (geo, color, pos, rot = null) => {
-        const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.65 }));
+      const addMesh = (geo, color, pos, rot = null, opts = {}) => {
+        const m = new THREE.Mesh(
+          geo,
+          new THREE.MeshStandardMaterial({
+            color,
+            roughness: opts.roughness ?? 0.65,
+            metalness: opts.metalness ?? 0.0,
+            emissive: opts.emissive ?? 0x000000,
+            emissiveIntensity: opts.emissiveIntensity ?? 0.0
+          })
+        );
         m.position.set(...pos);
         if (rot) m.rotation.set(...rot);
         m.castShadow = true;
@@ -859,6 +868,187 @@
         themeFurnitureGroup.add(m);
         return m;
       };
+
+      // 共通ディテール部品：引き出し3段＋取っ手付きチェスト
+      const buildDetailedChest = (bodyCol, drawerCol, topCol, knobCol, legH = 0.08) => {
+        const bx = -2.6, bz = -3.35;
+        addMesh(new THREE.BoxGeometry(1.56, legH, 0.7), topCol, [bx, legH / 2, bz]);
+        addMesh(new THREE.BoxGeometry(1.5, 1.0, 0.64), bodyCol, [bx, legH + 0.5, bz]);
+        addMesh(new THREE.BoxGeometry(1.58, 0.07, 0.72), topCol, [bx, legH + 1.03, bz]);
+        for (let i = 0; i < 3; i++) {
+          const dy = legH + 0.2 + i * 0.31;
+          addMesh(new THREE.BoxGeometry(1.36, 0.25, 0.04), drawerCol, [bx, dy, bz + 0.32]);
+          addMesh(new THREE.SphereGeometry(0.035, 10, 10), knobCol, [bx - 0.36, dy, bz + 0.36], null, { metalness: 0.55, roughness: 0.3 });
+          addMesh(new THREE.SphereGeometry(0.035, 10, 10), knobCol, [bx + 0.36, dy, bz + 0.36], null, { metalness: 0.55, roughness: 0.3 });
+        }
+      };
+
+      // 共通ディテール部品：枠板＋棚板4段＋小物入りラック
+      const buildDetailedShelf = (frameCol, itemColors, style = 'books') => {
+        const sx = -3.35, sz = -1.1;
+        addMesh(new THREE.BoxGeometry(0.07, 1.5, 1.48), frameCol, [sx - 0.26, 0.75, sz]);
+        addMesh(new THREE.BoxGeometry(0.54, 1.5, 0.07), frameCol, [sx, 0.75, sz - 0.71]);
+        addMesh(new THREE.BoxGeometry(0.54, 1.5, 0.07), frameCol, [sx, 0.75, sz + 0.71]);
+        for (let s = 0; s < 4; s++) {
+          const sy = 0.06 + s * 0.46;
+          addMesh(new THREE.BoxGeometry(0.54, 0.06, 1.44), frameCol, [sx, sy, sz]);
+          if (s < 3) {
+            for (let b = 0; b < 5; b++) {
+              const col = itemColors[(s * 5 + b) % itemColors.length];
+              const iz = sz - 0.48 + b * 0.24;
+              if (style === 'cafe' && (s + b) % 2 === 0) {
+                addMesh(new THREE.CylinderGeometry(0.075, 0.065, 0.16, 12), col, [sx + 0.04, sy + 0.11, iz], null, { roughness: 0.3 });
+              } else {
+                const bh = 0.24 + ((s * 3 + b) % 3) * 0.05;
+                addMesh(new THREE.BoxGeometry(0.3, bh, 0.11), col, [sx + 0.04, sy + 0.03 + bh / 2, iz]);
+              }
+            }
+          }
+        }
+      };
+
+      // 共通ディテール部品：鉢＋土＋幹＋重なり合う葉の鉢植え
+      const buildDetailedPlant = (potCol, leafCol, trunkCol = 0x6f4e37) => {
+        const px = -3.2, pz = 3.1;
+        addMesh(new THREE.CylinderGeometry(0.28, 0.21, 0.38, 16), potCol, [px, 0.19, pz], null, { roughness: 0.4 });
+        addMesh(new THREE.TorusGeometry(0.28, 0.03, 8, 20), potCol, [px, 0.38, pz], [Math.PI / 2, 0, 0]);
+        addMesh(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 14), 0x4a3525, [px, 0.37, pz]);
+        addMesh(new THREE.CylinderGeometry(0.045, 0.06, 0.45, 10), trunkCol, [px, 0.58, pz]);
+        const offsets = [
+          [0, 0.92, 0, 0.28], [-0.18, 0.82, 0.12, 0.21], [0.18, 0.84, -0.1, 0.22],
+          [0.12, 0.78, 0.18, 0.19], [-0.14, 0.8, -0.16, 0.2]
+        ];
+        for (const [ox, oy, oz, r] of offsets) {
+          addMesh(new THREE.DodecahedronGeometry(r, 1), leafCol, [px + ox, oy, pz + oz], null, { roughness: 0.8 });
+        }
+      };
+
+      if (isWashitsu) {
+        // 和室の追加小物：注ぎ口と取っ手付き急須・湯呑み2つ・軸棒付きの掛け軸
+        addMesh(new THREE.SphereGeometry(0.13, 14, 12), 0x4a3b32, [0.52, 0.56, 0.12], null, { roughness: 0.4 });
+        addMesh(new THREE.SphereGeometry(0.035, 10, 10), 0x6f4e37, [0.52, 0.69, 0.12]);
+        addMesh(new THREE.CylinderGeometry(0.025, 0.04, 0.12, 8), 0x4a3b32, [0.4, 0.6, 0.12], [0, 0, 0.8]);
+        addMesh(new THREE.TorusGeometry(0.065, 0.015, 8, 14, Math.PI), 0x4a3b32, [0.64, 0.58, 0.12], [0, 0, -Math.PI / 2]);
+        addMesh(new THREE.CylinderGeometry(0.06, 0.05, 0.095, 12), 0x6b8f71, [0.22, 0.525, 0.45], null, { roughness: 0.35 });
+        addMesh(new THREE.CylinderGeometry(0.06, 0.05, 0.095, 12), 0x6b8f71, [0.22, 0.525, -0.22], null, { roughness: 0.35 });
+        addMesh(new THREE.BoxGeometry(0.76, 1.36, 0.03), 0x6b705c, [-0.9, 2.05, -3.77]);
+        addMesh(new THREE.BoxGeometry(0.56, 0.96, 0.04), 0xfffdf5, [-0.9, 2.05, -3.76]);
+        addMesh(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 10), 0x5c3a21, [-0.9, 1.37, -3.74], [0, 0, Math.PI / 2]);
+        addMesh(new THREE.CylinderGeometry(0.02, 0.02, 0.82, 10), 0x5c3a21, [-0.9, 2.73, -3.74], [0, 0, Math.PI / 2]);
+        return;
+      }
+
+      if (themeId === 'cafe') {
+        // 縁リング付き1本脚カフェテーブル＋カップ＆ソーサー
+        addMesh(new THREE.CylinderGeometry(0.98, 0.98, 0.08, 32), 0x5c3a21, [0.2, 0.46, 0.2], null, { roughness: 0.45 });
+        addMesh(new THREE.TorusGeometry(0.98, 0.03, 10, 36), 0x3e2716, [0.2, 0.46, 0.2], [Math.PI / 2, 0, 0]);
+        addMesh(new THREE.CylinderGeometry(0.11, 0.14, 0.42, 16), 0x2b2d42, [0.2, 0.21, 0.2], null, { metalness: 0.4 });
+        addMesh(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 24), 0x2b2d42, [0.2, 0.025, 0.2], null, { metalness: 0.4 });
+        addMesh(new THREE.CylinderGeometry(0.12, 0.1, 0.02, 16), 0xfffdf9, [0.55, 0.51, 0.05], null, { roughness: 0.25 });
+        addMesh(new THREE.CylinderGeometry(0.07, 0.055, 0.09, 14), 0xfffdf9, [0.55, 0.56, 0.05], null, { roughness: 0.25 });
+        // 足掛けリング付きスツール2脚
+        for (const z of [1.65, -1.25]) {
+          addMesh(new THREE.CylinderGeometry(0.32, 0.3, 0.09, 20), 0xbc6c25, [0.2, 0.33, z]);
+          addMesh(new THREE.CylinderGeometry(0.055, 0.07, 0.3, 12), 0x2b2d42, [0.2, 0.15, z], null, { metalness: 0.4 });
+          addMesh(new THREE.TorusGeometry(0.18, 0.018, 8, 20), 0x2b2d42, [0.2, 0.12, z], [Math.PI / 2, 0, 0], { metalness: 0.4 });
+        }
+        buildDetailedChest(0x4a3222, 0x6f4e37, 0xbc8a5f, 0xd4a373);
+        // 天板にコーヒーミル（ホッパー付き）とキャニスター
+        addMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), 0x8d5524, [-2.3, 1.24, -3.35]);
+        addMesh(new THREE.ConeGeometry(0.11, 0.12, 14), 0xd4a373, [-2.3, 1.4, -3.35], [Math.PI, 0, 0], { metalness: 0.6, roughness: 0.3 });
+        addMesh(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 14), 0x2a9d8f, [-2.85, 1.23, -3.35], null, { roughness: 0.3 });
+        addMesh(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 14), 0xddb892, [-2.85, 1.35, -3.35]);
+        buildDetailedShelf(0x3d281a, [0xfffdf9, 0x2a9d8f, 0xe76f51, 0xe9c46a, 0xbc6c25], 'cafe');
+        buildDetailedPlant(0x3d405b, 0x386641);
+        // 木枠付き黒板メニュー＋チョーク置き
+        addMesh(new THREE.BoxGeometry(1.18, 0.88, 0.05), 0x5c3a21, [-0.95, 2.1, -3.77]);
+        addMesh(new THREE.BoxGeometry(1.04, 0.74, 0.06), 0x22332b, [-0.95, 2.1, -3.76], null, { roughness: 0.9 });
+        addMesh(new THREE.BoxGeometry(1.18, 0.06, 0.12), 0x5c3a21, [-0.95, 1.65, -3.72]);
+      } else if (themeId === 'nordic') {
+        // 白い縁取り天板＋斜め細脚ローテーブル＋一輪挿し
+        addMesh(new THREE.CylinderGeometry(1.0, 1.0, 0.07, 32), 0xf8f9fa, [0.2, 0.44, 0.2], null, { roughness: 0.4 });
+        addMesh(new THREE.TorusGeometry(1.0, 0.025, 10, 36), 0xddb892, [0.2, 0.44, 0.2], [Math.PI / 2, 0, 0]);
+        for (const [lx, lz] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]]) {
+          addMesh(new THREE.CylinderGeometry(0.04, 0.028, 0.44, 10), 0xddb892, [0.2 + lx, 0.21, 0.2 + lz], [lz * 0.25, 0, -lx * 0.25]);
+        }
+        addMesh(new THREE.CylinderGeometry(0.05, 0.07, 0.18, 14), 0xa8dadc, [0.55, 0.56, 0.05], null, { roughness: 0.25 });
+        addMesh(new THREE.SphereGeometry(0.06, 10, 10), 0xffd166, [0.55, 0.72, 0.05]);
+        // ボタン付き丸クッション
+        for (const [z, col] of [[1.65, 0xf4a261], [-1.25, 0x2a9d8f]]) {
+          addMesh(new THREE.CylinderGeometry(0.36, 0.36, 0.12, 24), col, [0.2, 0.06, z]);
+          addMesh(new THREE.SphereGeometry(0.04, 10, 10), 0xfffdf9, [0.2, 0.13, z]);
+        }
+        buildDetailedChest(0xffffff, 0xf1f3f5, 0xddb892, 0xb08968, 0.16);
+        addMesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 12), 0xfff3b0, [-2.3, 1.28, -3.35]);
+        addMesh(new THREE.SphereGeometry(0.025, 8, 8), 0xffb703, [-2.3, 1.38, -3.35], null, { emissive: 0xffb703, emissiveIntensity: 0.8 });
+        buildDetailedShelf(0xddb892, [0x457b9d, 0xa8dadc, 0xe9c46a, 0xf4a261, 0xffffff], 'books');
+        buildDetailedPlant(0xffffff, 0x588157);
+        // 額装アート2枚（中のモチーフ付き）
+        addMesh(new THREE.BoxGeometry(0.6, 0.78, 0.05), 0xddb892, [-1.2, 2.1, -3.77]);
+        addMesh(new THREE.BoxGeometry(0.48, 0.66, 0.06), 0xf8f9fa, [-1.2, 2.1, -3.76]);
+        addMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.07, 20), 0x457b9d, [-1.2, 2.15, -3.75], [Math.PI / 2, 0, 0]);
+        addMesh(new THREE.BoxGeometry(0.55, 0.65, 0.05), 0xddb892, [-0.45, 1.95, -3.77]);
+        addMesh(new THREE.BoxGeometry(0.43, 0.53, 0.06), 0xf8f9fa, [-0.45, 1.95, -3.76]);
+        addMesh(new THREE.BoxGeometry(0.22, 0.22, 0.07), 0xe9c46a, [-0.45, 1.95, -3.75], [0, 0, Math.PI / 4]);
+      } else if (themeId === 'sakura') {
+        // 縁リング付き姫系丸テーブル＋ティーポット
+        addMesh(new THREE.CylinderGeometry(1.02, 0.96, 0.08, 32), 0xfff5f7, [0.2, 0.44, 0.2], null, { roughness: 0.35 });
+        addMesh(new THREE.TorusGeometry(1.01, 0.03, 10, 36), 0xffb3c6, [0.2, 0.44, 0.2], [Math.PI / 2, 0, 0]);
+        for (const [lx, lz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+          addMesh(new THREE.CylinderGeometry(0.05, 0.035, 0.4, 12), 0xffb3c6, [0.2 + lx, 0.2, 0.2 + lz]);
+        }
+        addMesh(new THREE.SphereGeometry(0.11, 14, 12), 0xff8fab, [0.52, 0.56, 0.1], null, { roughness: 0.3 });
+        addMesh(new THREE.SphereGeometry(0.36, 16, 12), 0xff8fab, [0.2, 0.1, 1.65]).scale.set(1, 0.35, 1);
+        addMesh(new THREE.SphereGeometry(0.36, 16, 12), 0xffb3c6, [0.2, 0.1, -1.25]).scale.set(1, 0.35, 1);
+        // 引き出し付きドレッサーチェスト＋オーバルミラー＋香水瓶
+        buildDetailedChest(0xfff0f5, 0xffe5ec, 0xffccd5, 0xff8fab);
+        addMesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 24), 0xff8fab, [-2.6, 1.44, -3.55], [Math.PI / 2, 0, 0]);
+        addMesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 24), 0xd8f3ff, [-2.6, 1.44, -3.54], [Math.PI / 2, 0, 0], { roughness: 0.1, metalness: 0.3 });
+        addMesh(new THREE.BoxGeometry(0.12, 0.14, 0.08), 0xffb3c6, [-2.15, 1.2, -3.3], null, { roughness: 0.2 });
+        buildDetailedShelf(0xffccd5, [0xff8fab, 0xfffdf9, 0xcde7f0, 0xffd166, 0xe0aaff], 'books');
+        buildDetailedPlant(0xfffdf9, 0xffb3c6, 0x7f4f24);
+        // 花びら付きフラワーリース
+        addMesh(new THREE.TorusGeometry(0.34, 0.08, 10, 24), 0xff8fab, [-0.9, 2.1, -3.74]);
+        for (let a = 0; a < 6; a++) {
+          const rad = (a / 6) * Math.PI * 2;
+          addMesh(new THREE.SphereGeometry(0.06, 10, 10), 0xfff0f5, [-0.9 + Math.cos(rad) * 0.34, 2.1 + Math.sin(rad) * 0.34, -3.68]);
+        }
+      } else if (themeId === 'night') {
+        // 重厚な書斎テーブル＋開いた本＋発光する卓上ランプ
+        addMesh(new THREE.CylinderGeometry(1.02, 1.02, 0.09, 32), 0x4a2f23, [0.2, 0.44, 0.2], null, { roughness: 0.45 });
+        addMesh(new THREE.TorusGeometry(1.02, 0.032, 10, 36), 0x2e1c14, [0.2, 0.44, 0.2], [Math.PI / 2, 0, 0]);
+        for (const [lx, lz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+          addMesh(new THREE.BoxGeometry(0.09, 0.42, 0.09), 0x2e1c14, [0.2 + lx, 0.21, 0.2 + lz]);
+        }
+        addMesh(new THREE.BoxGeometry(0.19, 0.035, 0.28), 0xfefae0, [-0.04, 0.51, 0.35], [0, 0, 0.08]);
+        addMesh(new THREE.BoxGeometry(0.19, 0.035, 0.28), 0xfefae0, [0.14, 0.51, 0.35], [0, 0, -0.08]);
+        addMesh(new THREE.CylinderGeometry(0.08, 0.1, 0.05, 14), 0xe09f3e, [0.55, 0.51, -0.05], null, { metalness: 0.6, roughness: 0.3 });
+        addMesh(new THREE.CylinderGeometry(0.025, 0.025, 0.26, 10), 0xe09f3e, [0.55, 0.65, -0.05], null, { metalness: 0.6, roughness: 0.3 });
+        addMesh(new THREE.ConeGeometry(0.18, 0.18, 16), 0xffd166, [0.55, 0.82, -0.05], null, { emissive: 0xffb703, emissiveIntensity: 0.75 });
+        // 革張りスツール2脚
+        for (const z of [1.65, -1.25]) {
+          addMesh(new THREE.BoxGeometry(0.62, 0.14, 0.62), 0x6c3428, [0.2, 0.28, z], null, { roughness: 0.45 });
+          for (const [lx, lz] of [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]]) {
+            addMesh(new THREE.BoxGeometry(0.07, 0.22, 0.07), 0x2e1c14, [0.2 + lx, 0.11, z + lz]);
+          }
+        }
+        // アンティークチェスト＋軸付き地球儀
+        buildDetailedChest(0x3b261d, 0x4a3228, 0x2e1c14, 0xe09f3e);
+        addMesh(new THREE.CylinderGeometry(0.1, 0.12, 0.06, 14), 0xe09f3e, [-2.3, 1.15, -3.35], null, { metalness: 0.6 });
+        addMesh(new THREE.TorusGeometry(0.22, 0.015, 8, 20, Math.PI), 0xe09f3e, [-2.3, 1.38, -3.35], [0, 0, -0.4], { metalness: 0.6 });
+        addMesh(new THREE.SphereGeometry(0.19, 16, 14), 0x457b9d, [-2.3, 1.38, -3.35], null, { roughness: 0.35 });
+        buildDetailedShelf(0x3b261d, [0x6c3428, 0x2b3a55, 0x386641, 0x8d5524, 0x5c4938], 'books');
+        buildDetailedPlant(0x2b2d42, 0x2d6a4f);
+        // 窓の三日月・星と、針付きの壁掛け時計
+        addMesh(new THREE.SphereGeometry(0.15, 16, 16), 0xfff3b0, [1.75, 2.35, -3.72], null, { emissive: 0xffd166, emissiveIntensity: 0.9 });
+        addMesh(new THREE.SphereGeometry(0.03, 8, 8), 0xfff3b0, [0.75, 2.42, -3.72], null, { emissive: 0xffd166, emissiveIntensity: 0.9 });
+        addMesh(new THREE.SphereGeometry(0.025, 8, 8), 0xfff3b0, [1.15, 1.85, -3.72], null, { emissive: 0xffd166, emissiveIntensity: 0.9 });
+        addMesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 24), 0xe09f3e, [-0.9, 2.15, -3.75], [Math.PI / 2, 0, 0], { metalness: 0.5 });
+        addMesh(new THREE.CylinderGeometry(0.26, 0.26, 0.07, 24), 0xfffdf5, [-0.9, 2.15, -3.74], [Math.PI / 2, 0, 0]);
+        addMesh(new THREE.BoxGeometry(0.025, 0.16, 0.02), 0x2b1d14, [-0.9, 2.21, -3.69]);
+        addMesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), 0x2b1d14, [-0.85, 2.15, -3.69]);
+      }
+    }
 
       if (isWashitsu) {
         // 和室の追加小物：ちゃぶ台の急須・湯呑み、壁の掛け軸
