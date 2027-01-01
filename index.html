@@ -1035,9 +1035,19 @@
     let pendingMessage = "";
     let sendDone = false;
     let outingSuccess = false;
-    let outingStartedAt = 0;
+    const OUTING_STORAGE_KEY = `pet_outing_${senderRole}`;
+    let outingStartedAt = Number(sessionStorage.getItem(OUTING_STORAGE_KEY) || 0);
     let statusPollTimer = 0;
     const callHomeBtnEl = document.getElementById('btn-call-home');
+
+    function setOutingStarted(ts) {
+      outingStartedAt = ts;
+      if (ts > 0) {
+        sessionStorage.setItem(OUTING_STORAGE_KEY, String(ts));
+      } else {
+        sessionStorage.removeItem(OUTING_STORAGE_KEY);
+      }
+    }
 
     function updateOutingUi(isOuting) {
       if (callHomeBtnEl) {
@@ -1062,10 +1072,13 @@
           }
         } else if (res.outing.status === "READY_TO_RETURN") {
           const withinVisitWindow = outingStartedAt > 0 && (Date.now() - outingStartedAt) < 180000;
-          if (withinVisitWindow && !bearGroup.visible) {
+          if (withinVisitWindow) {
+            bearGroup.visible = false;
+            state = 'OUTING_AWAY';
+            updateOutingUi(true);
             return;
           }
-          outingStartedAt = 0;
+          setOutingStarted(0);
           updateOutingUi(false);
           if (!isCourierActive && (state === 'OUTING_AWAY' || state === 'OUTING_GO' || state === 'OUTING_EXITING' || state === 'GOING_TO_POST')) {
             bearGroup.visible = true;
@@ -1080,10 +1093,13 @@
           }
         } else if (res.outing.status === "HOME" && !isCourierActive && state !== 'OUTING_AWAY' && state !== 'OUTING_GO' && state !== 'OUTING_EXITING' && state !== 'GOING_TO_POST') {
           const withinVisitWindow = outingStartedAt > 0 && (Date.now() - outingStartedAt) < 180000;
-          if (withinVisitWindow && !bearGroup.visible) {
+          if (withinVisitWindow) {
+            bearGroup.visible = false;
+            state = 'OUTING_AWAY';
+            updateOutingUi(true);
             return;
           }
-          outingStartedAt = 0;
+          setOutingStarted(0);
           updateOutingUi(false);
           bearGroup.visible = true;
           if (!state || state === 'OUTING_RETURN_WAIT' || state === 'OUTING_RETURN' || state === 'OUTING_ENTERING') {
@@ -1100,6 +1116,7 @@
 
     if (callHomeBtnEl) {
       callHomeBtnEl.onclick = async () => {
+        setOutingStarted(0);
         bearGroup.visible = true;
         bearGroup.rotation.set(0, 0, 0);
         bearGroup.position.set(1.9, 0, 2.1);
@@ -1225,6 +1242,7 @@
         doorForceOpen = true;
         statusEl.textContent = '状態: 白ヤギさんが代走中！';
         say('（白ヤギ）メェ〜！留守番の代わりに届けてくるね！');
+        setOutingStarted(Date.now());
         callGas({ action: "send", message: msg, role: senderRole, via: "goat" }).catch(() => {});
         return;
       }
@@ -1249,7 +1267,13 @@
           receivedLetters.unshift(...result.messages);
           renderInbox();
           const latest = result.messages[0];
-          const isGoatDelivery = latest && (latest.via === 'goat' || latest.courier === 'goat');
+          const isGoatDelivery = Boolean(
+            latest && (
+              latest.via === 'goat' ||
+              latest.courier === 'goat' ||
+              /白ヤギ|やぎさん|代走/.test(String(latest.body || ''))
+            )
+          );
           if (isGoatDelivery) {
             summonGoatVisitor(String(latest.body || '').slice(0, 18));
             return;
@@ -1711,7 +1735,7 @@
           if (!sendDone) {
             sendDone = true;
             outingSuccess = false;
-            outingStartedAt = Date.now();
+            setOutingStarted(Date.now());
             updateOutingUi(true);
             callGas({ action: "send", message: pendingMessage, role: senderRole })
               .then(res => {
