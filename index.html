@@ -857,6 +857,7 @@
     let targetPos = new THREE.Vector3(0.2, 0, 2.1);
     let waitTimer = 0;
     let happyTimer = 0;
+    let goingToPostTimer = 0;
     let pendingMessage = "";
     let sendDone = false;
     let outingSuccess = false;
@@ -1025,10 +1026,13 @@
       mailModal.style.display = 'none';
       mailInput.value = '';
 
+      if (state === 'SLEEPING') {
+        wakeUpFromSleep();
+      }
       pendingMessage = msg;
       sendDone = false;
       state = 'GOING_TO_POST';
-      targetPos.set(-1.9, 0, 1.9);
+      targetPos.set(-1.2, 0, 1.35);
       statusEl.textContent = '状態: ポストへ向かい中';
       say('ラジャー！ポストまで走っていくね！');
     };
@@ -1103,6 +1107,21 @@
       }
     }
 
+    function wakeUpFromSleep(nextPos = null) {
+      futonGroup.visible = false;
+      zzzSprite.visible = false;
+      bearGroup.rotation.x = 0;
+      bearGroup.rotation.z = 0;
+      if (nextPos) {
+        bearGroup.position.set(nextPos.x, 0, nextPos.z);
+      } else {
+        bearGroup.position.y = 0;
+      }
+      if (sleepBtn) {
+        sleepBtn.textContent = '💤 ねる';
+      }
+    }
+
     function placeTreatInFrontOf(targetGroup) {
       const dirToCenter = new THREE.Vector3(0.2 - targetGroup.position.x, 0, 0.2 - targetGroup.position.z);
       const dist = dirToCenter.length();
@@ -1151,6 +1170,9 @@
           if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
             say('いまお出かけ中だから、お部屋にはいないみたい…');
             return;
+          }
+          if (state === 'SLEEPING') {
+            wakeUpFromSleep();
           }
 
           buildTreatMesh(item);
@@ -1293,10 +1315,12 @@
           }
         }
       } else if (state === 'GOING_TO_POST') {
+        goingToPostTimer += delta;
         const dx = targetPos.x - bearGroup.position.x;
         const dz = targetPos.z - bearGroup.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 0.45) {
+        if (dist < 0.65 || goingToPostTimer > 3.5) {
+          goingToPostTimer = 0;
           state = 'OUTING_GO';
           targetPos.set(3.1, 0, -1.65);
           statusEl.textContent = '状態: 手紙を届けにお出かけ中';
@@ -1411,7 +1435,7 @@
         }
       } else if (state === 'SLEEPING') {
         bearGroup.position.y = 0.34 + Math.sin(elapsed * 2.2) * 0.025;
-        zzzSprite.position.y = 1.25 + Math.sin(elapsed * 2.0) * 0.14;
+        zzzSprite.position.set(1.9, 1.25 + Math.sin(elapsed * 2.0) * 0.14, 0.6);
       } else if (state === 'HAPPY') {
         happyTimer -= delta;
         if (currentHappyMode === 'RUB') {
