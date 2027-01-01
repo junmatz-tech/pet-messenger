@@ -881,6 +881,7 @@
     let sleepTimer = 0;
     let sleepCooldown = 0;
     let goingToPostTimer = 0;
+    let exitingDoorTimer = 0;
     let checkingPostTimer = 0;
     let pendingMessage = "";
     let sendDone = false;
@@ -1550,19 +1551,31 @@
           moveTowards(targetPos, 2.8, delta, elapsed);
         }
       } else if (state === 'OUTING_EXITING') {
-        if (doorHoldOpenTimer > 0) {
+        exitingDoorTimer += delta;
+        if (exitingDoorTimer > 4.5) {
+          exitingDoorTimer = 0;
+          bearGroup.visible = false;
+          doorCloseDelayTimer = DOOR_TIMING.closeDelayGo;
+          state = 'OUTING_AWAY';
+          statusEl.textContent = '状態: お出かけ中（手渡し待ち）';
+          say('相手の部屋へ手紙を届け中だよ〜！');
+        } else if (doorHoldOpenTimer > 0) {
           doorHoldOpenTimer -= delta;
           bearGroup.position.y = Math.sin(elapsed * 6) * 0.03;
         } else {
-          const dist = Math.hypot(targetPos.x - bearGroup.position.x, targetPos.z - bearGroup.position.z);
-          if (dist < 0.25) {
+          const dir = new THREE.Vector3(targetPos.x - bearGroup.position.x, 0, targetPos.z - bearGroup.position.z);
+          const dist = dir.length();
+          if (dist < 0.35 || bearGroup.position.x > 4.25) {
             bearGroup.visible = false;
             doorCloseDelayTimer = DOOR_TIMING.closeDelayGo;
             state = 'OUTING_AWAY';
             statusEl.textContent = '状態: お出かけ中（手渡し待ち）';
             say('相手の部屋へ手紙を届け中だよ〜！');
           } else {
-            moveTowards(targetPos, 2.4, delta, elapsed);
+            dir.normalize();
+            bearGroup.position.addScaledVector(dir, 2.4 * delta);
+            bearGroup.rotation.y = Math.atan2(dir.x, dir.z);
+            bearGroup.position.y = Math.max(0, Math.abs(Math.sin(elapsed * 12)) * 0.12);
           }
         }
       } else if (state === 'OUTING_AWAY') {
@@ -1761,6 +1774,13 @@
       const targetDoorAngle = shouldOpenDoor ? DOOR_TIMING.openAngle : 0;
       doorAngle += (targetDoorAngle - doorAngle) * Math.min(1, delta * DOOR_TIMING.swingSpeed);
       doorPivot.rotation.y = doorAngle;
+
+      if (bearGroup.visible && state !== 'SLEEPING' && bearGroup.position.y < 0) {
+        bearGroup.position.y = 0;
+      }
+      if (courierGroup.visible && courierGroup.position.y < 0) {
+        courierGroup.position.y = 0;
+      }
 
       controls.update();
       renderer.render(scene, camera);
