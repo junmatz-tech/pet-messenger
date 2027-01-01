@@ -716,21 +716,23 @@
       belly.scale.set(0.82, 0.45, 1.15);
       belly.position.set(0, 0.32, -0.02);
 
-      // ちょこんとした4本の足
+      // ちょこんとした4本の足（付け根を支点にして歩かせる）
       const legGeo = new THREE.SphereGeometry(0.14, 12, 10);
-      const legOffsets = [
-        [-0.22, 0.14, 0.28],
-        [0.22, 0.14, 0.28],
-        [-0.22, 0.14, -0.3],
-        [0.22, 0.14, -0.3]
-      ];
-      for (const [lx, ly, lz] of legOffsets) {
+      function makeShibaLeg(lx, lz) {
+        const pivot = new THREE.Group();
+        pivot.position.set(lx, 0.28, lz);
         const leg = new THREE.Mesh(legGeo, furMat);
         leg.scale.set(0.88, 1.15, 0.95);
-        leg.position.set(lx, ly, lz);
+        leg.position.set(0, -0.14, 0);
         leg.castShadow = true;
-        group.add(leg);
+        pivot.add(leg);
+        group.add(pivot);
+        return pivot;
       }
+      const frontL = makeShibaLeg(-0.22, 0.28);
+      const frontR = makeShibaLeg(0.22, 0.28);
+      const backL = makeShibaLeg(-0.22, -0.3);
+      const backR = makeShibaLeg(0.22, -0.3);
 
       // 赤い首輪と金色の鈴
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.055, 10, 24), collarMat);
@@ -799,25 +801,36 @@
       buttWhite.scale.set(0.95, 0.82, 0.55);
       buttWhite.position.set(0, 0.48, -0.45);
 
-      // くるんと丸まった太めの巻き尾（お尻から立ち上がり、背中側＝前方へ巻き込む軌道）
+      // くるんと丸まった太めの巻き尾（付け根を支点にして振れるようにする）
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.72, -0.52);
       const tailCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0.72, -0.52),
-        new THREE.Vector3(0, 0.94, -0.62),
-        new THREE.Vector3(0, 1.14, -0.46),
-        new THREE.Vector3(0.04, 1.04, -0.26),
-        new THREE.Vector3(0.06, 0.88, -0.35)
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0.22, -0.1),
+        new THREE.Vector3(0, 0.42, 0.06),
+        new THREE.Vector3(0.04, 0.32, 0.26),
+        new THREE.Vector3(0.06, 0.16, 0.17)
       ]);
-      const tailGroup = new THREE.Mesh(
+      const tailMesh = new THREE.Mesh(
         new THREE.TubeGeometry(tailCurve, 24, 0.095, 12, false),
         furMat
       );
-      tailGroup.castShadow = true;
+      tailMesh.castShadow = true;
+      tailPivot.add(tailMesh);
 
       group.add(
         marker, body, chest, belly, buttWhite, collar, bell,
         head, cheekL, cheekR, muzzle, nose, browL, browR, eyeL, eyeR,
-        earL, earInL, earR, earInR, tailGroup
+        earL, earInL, earR, earInR, tailPivot
       );
+      group.userData.limbs = {
+        type: 'shiba',
+        frontL,
+        frontR,
+        backL,
+        backR,
+        tail: tailPivot
+      };
       return group;
     }
 
@@ -2132,6 +2145,31 @@
     function animatePetLimbs(group, mode, elapsed) {
       const limbs = group && group.userData && group.userData.limbs;
       if (!limbs) return;
+
+      if (limbs.type === 'shiba') {
+        if (mode === 'walk') {
+          const swing = Math.sin(elapsed * 12);
+          limbs.frontL.rotation.x = swing * 0.55;
+          limbs.backR.rotation.x = swing * 0.55;
+          limbs.frontR.rotation.x = -swing * 0.55;
+          limbs.backL.rotation.x = -swing * 0.55;
+          limbs.tail.rotation.z = Math.sin(elapsed * 10) * 0.22;
+        } else if (mode === 'happy') {
+          const pat = Math.sin(elapsed * 16) * 0.35;
+          limbs.frontL.rotation.x = -0.35 + pat;
+          limbs.frontR.rotation.x = -0.35 - pat;
+          limbs.backL.rotation.x = 0;
+          limbs.backR.rotation.x = 0;
+          limbs.tail.rotation.z = Math.sin(elapsed * 20) * 0.45;
+        } else {
+          limbs.frontL.rotation.x = 0;
+          limbs.frontR.rotation.x = 0;
+          limbs.backL.rotation.x = 0;
+          limbs.backR.rotation.x = 0;
+          limbs.tail.rotation.z = Math.sin(elapsed * 4) * 0.14;
+        }
+        return;
+      }
 
       if (mode === 'walk') {
         const swing = Math.sin(elapsed * 11);
