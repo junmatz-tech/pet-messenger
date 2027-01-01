@@ -758,17 +758,19 @@
       earInR.position.set(0.31, 1.63, 0.3);
       earInR.rotation.z = -0.22;
 
-      // くるんと丸まった太めの巻き尾
-      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.095, 10, 18, Math.PI * 1.55), furMat);
-      tail.position.set(0, 0.88, -0.52);
-      tail.rotation.y = Math.PI / 2;
-      tail.rotation.z = 0.4;
-      tail.castShadow = true;
+      // くるんと丸まった太めの巻き尾（背中側に向けて前向きに巻き込む形）
+      const tailGroup = new THREE.Group();
+      const tailRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.095, 10, 20, Math.PI * 1.55), furMat);
+      tailRing.rotation.y = Math.PI / 2;
+      tailRing.rotation.z = -0.52; // 背中側（前方）へ巻き込む角度
+      tailGroup.add(tailRing);
+      tailGroup.position.set(0, 0.94, -0.44);
+      tailGroup.castShadow = true;
 
       group.add(
         marker, body, chest, belly, collar, bell,
         head, cheekL, cheekR, muzzle, nose, browL, browR, eyeL, eyeR,
-        earL, earInL, earR, earInR, tail
+        earL, earInL, earR, earInR, tailGroup
       );
       return group;
     }
