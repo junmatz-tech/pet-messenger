@@ -654,6 +654,40 @@
     // キャラクター生成（ピンクの熊 / 柴犬）
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x332222 });
 
+    function attachFaceParts(group, eyeL, eyeR, cheekPosL, cheekPosR) {
+      const happyGeo = new THREE.TorusGeometry(0.068, 0.018, 8, 16, Math.PI);
+      const happyEyeL = new THREE.Mesh(happyGeo, darkMat);
+      happyEyeL.position.copy(eyeL.position);
+      happyEyeL.visible = false;
+      const happyEyeR = new THREE.Mesh(happyGeo, darkMat);
+      happyEyeR.position.copy(eyeR.position);
+      happyEyeR.visible = false;
+
+      const sleepGeo = new THREE.BoxGeometry(0.13, 0.022, 0.022);
+      const sleepEyeL = new THREE.Mesh(sleepGeo, darkMat);
+      sleepEyeL.position.copy(eyeL.position);
+      sleepEyeL.visible = false;
+      const sleepEyeR = new THREE.Mesh(sleepGeo, darkMat);
+      sleepEyeR.position.copy(eyeR.position);
+      sleepEyeR.visible = false;
+
+      const blushMat = new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.9 });
+      const blushGeo = new THREE.SphereGeometry(0.075, 10, 10);
+      const blushL = new THREE.Mesh(blushGeo, blushMat);
+      blushL.scale.set(1.2, 0.7, 0.4);
+      blushL.position.set(...cheekPosL);
+      blushL.visible = false;
+      const blushR = new THREE.Mesh(blushGeo, blushMat);
+      blushR.scale.set(1.2, 0.7, 0.4);
+      blushR.position.set(...cheekPosR);
+      blushR.visible = false;
+
+      group.add(happyEyeL, happyEyeR, sleepEyeL, sleepEyeR, blushL, blushR);
+      group.userData.face = {
+        eyeL, eyeR, happyEyeL, happyEyeR, sleepEyeL, sleepEyeR, blushL, blushR
+      };
+    }
+
     function createBearModel() {
       const group = new THREE.Group();
       const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff9ebb, roughness: 0.75 });
@@ -758,6 +792,7 @@
         marker, body, belly, armLPivot, armRPivot, footLPivot, footRPivot, tail,
         head, earL, earInL, earR, earInR, muzzle, nose, eyeL, eyeR, hat
       );
+      attachFaceParts(group, eyeL, eyeR, [-0.31, 1.35, 0.39], [0.31, 1.35, 0.39]);
       group.userData.limbs = {
         armL: armLPivot,
         armR: armRPivot,
@@ -925,6 +960,7 @@
         head, cheekL, cheekR, muzzle, nose, browL, browR, eyeL, eyeR,
         earL, earInL, earR, earInR, tailPivot
       );
+      attachFaceParts(group, eyeL, eyeR, [-0.31, 1.18, 0.62], [0.31, 1.18, 0.62]);
       group.userData.limbs = {
         type: 'shiba',
         frontL,
@@ -2236,6 +2272,16 @@
         courierGroup.position.y = 0;
       }
 
+      const selfExpr = state === 'SLEEPING'
+        ? 'sleep'
+        : (state === 'HAPPY' ? (currentHappyMode === 'POKE' ? 'surprised' : 'happy') : 'normal');
+      updatePetExpression(bearGroup, selfExpr, elapsed);
+
+      if (courierGroup.visible) {
+        const guestExpr = courierHappyTimer > 0 ? 'happy' : 'normal';
+        updatePetExpression(courierGroup, guestExpr, elapsed + 1.7);
+      }
+
       controls.update();
       renderer.render(scene, camera);
     }
@@ -2244,6 +2290,30 @@
       pos.x = Math.max(-3.8 + margin, Math.min(3.8 - margin, pos.x));
       pos.z = Math.max(-3.8 + margin, Math.min(3.8 - margin, pos.z));
       if (pos.y < 0) pos.y = 0;
+    }
+
+    function updatePetExpression(group, expr, elapsed) {
+      const f = group && group.userData && group.userData.face;
+      if (!f) return;
+
+      const isHappy = expr === 'happy';
+      const isSleep = expr === 'sleep';
+      const isSurprised = expr === 'surprised';
+      // 通常時は約4秒に1回、一瞬だけまばたきする
+      const isBlink = expr === 'normal' && (elapsed % 4.2) > 4.06;
+
+      f.eyeL.visible = !isHappy && !isSleep && !isBlink;
+      f.eyeR.visible = !isHappy && !isSleep && !isBlink;
+      const eyeScale = isSurprised ? 1.28 : 1.0;
+      f.eyeL.scale.setScalar(eyeScale);
+      f.eyeR.scale.setScalar(eyeScale);
+
+      f.happyEyeL.visible = isHappy;
+      f.happyEyeR.visible = isHappy;
+      f.sleepEyeL.visible = isSleep || isBlink;
+      f.sleepEyeR.visible = isSleep || isBlink;
+      f.blushL.visible = isHappy;
+      f.blushR.visible = isHappy;
     }
 
     function animatePetLimbs(group, mode, elapsed) {
