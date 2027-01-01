@@ -993,14 +993,15 @@
             buildTreatMesh(item);
             placeTreatInFrontOf(courierGroup);
             const courierRole = senderRole === 'partner' ? 'owner' : 'partner';
-            statusEl.textContent = '状態: お駄賃を渡してお見送り中';
-            say(`${item.label}をお駄賃にあげるね！気をつけて帰ってね〜`);
+            statusEl.textContent = `状態: ${item.label}を一緒に堪能中`;
+            say(`${item.label}、おいしい〜！もう少しここでゆっくりしていくね`);
             try {
               await callGas({ action: 'give_reward', courierRole: courierRole, reward: item.label });
             } catch (e) {
               // 通信エラー時も演出は継続
             }
-            courierTimer = Math.min(courierTimer, 2.2);
+            // おやつをあげてもすぐ帰らず、5分（300秒）はそのまま滞在する
+            courierTimer = Math.max(courierTimer, 300.0);
             return;
           }
 
