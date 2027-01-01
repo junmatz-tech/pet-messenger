@@ -1001,6 +1001,7 @@
     let courierTimer = 0;
     let courierState = 'HIDDEN'; // 'HIDDEN' | 'ENTER_WAIT' | 'ENTERING' | 'STAYING' | 'EXITING'
     let courierDoorWait = 0;
+    let courierExitTimer = 0;
     let courierHappyTimer = 0;
     let courierInteractTimer = 0;
     const sendOffBtnEl = document.getElementById('btn-send-off');
@@ -1009,6 +1010,7 @@
       if (!courierGroup.visible || courierState === 'EXITING') return;
       courierState = 'EXITING';
       courierDoorWait = 0.6;
+      courierExitTimer = 0;
       doorForceOpen = true;
       if (sendOffBtnEl) sendOffBtnEl.style.display = 'none';
       const courierName = senderRole === 'partner' ? '柴犬' : 'ピンクのくま';
@@ -1484,8 +1486,8 @@
             } catch (e) {
               // 通信エラー時も演出は継続
             }
-            // おやつをあげてもすぐ帰らず、5分（300秒）はそのまま滞在する
-            courierTimer = Math.max(courierTimer, 300.0);
+            // おやつをあげてもすぐ帰らず、少しだけ滞在を延ばす（最大180秒）
+            courierTimer = Math.min(180.0, Math.max(courierTimer, 90.0));
             return;
           }
 
@@ -1593,7 +1595,6 @@
         petRubAccum = 0;
         if (activePetTarget === 'courier') {
           courierHappyTimer = 1.6;
-          courierTimer = 300.0;
           statusEl.textContent = '状態: ゲストをなでなで中';
           say('（ゲスト）えへへ、やさしくしてくれてありがとう〜');
         } else {
@@ -1945,11 +1946,12 @@
             startCourierExit();
           }
         } else if (courierState === 'EXITING') {
+          courierExitTimer += delta;
           if (courierDoorWait > 0) {
             courierDoorWait -= delta;
           } else {
             const eDist = Math.hypot(exitSpot.x - courierGroup.position.x, exitSpot.z - courierGroup.position.z);
-            if (eDist > 0.25) {
+            if (eDist > 0.35 && courierGroup.position.x < 4.25 && courierExitTimer < 5.0) {
               const dir = new THREE.Vector3().subVectors(exitSpot, courierGroup.position);
               dir.y = 0;
               dir.normalize();
@@ -1959,6 +1961,7 @@
             } else {
               courierGroup.visible = false;
               courierState = 'HIDDEN';
+              courierExitTimer = 0;
               doorForceOpen = false;
               if (sendOffBtnEl) sendOffBtnEl.style.display = 'none';
               statusEl.textContent = '状態: お部屋をさんぽ中';
