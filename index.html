@@ -598,23 +598,38 @@
       belly.scale.set(0.95, 1.08, 0.42);
       belly.position.set(0, 0.58, 0.34);
 
-      // 手足としっぽ
+      // 手足としっぽ（肩と足の付け根を支点にして自然に動かす）
       const limbGeo = new THREE.SphereGeometry(0.16, 12, 10);
-      const armL = new THREE.Mesh(limbGeo, pinkMat);
-      armL.scale.set(0.85, 1.35, 0.85);
-      armL.position.set(-0.48, 0.74, 0.06);
-      armL.rotation.z = 0.45;
-      const armR = new THREE.Mesh(limbGeo, pinkMat);
-      armR.scale.set(0.85, 1.35, 0.85);
-      armR.position.set(0.48, 0.74, 0.06);
-      armR.rotation.z = -0.45;
 
+      const armLPivot = new THREE.Group();
+      armLPivot.position.set(-0.44, 0.84, 0.05);
+      const armL = new THREE.Mesh(limbGeo, pinkMat);
+      armL.scale.set(0.82, 1.35, 0.82);
+      armL.position.set(-0.04, -0.2, 0.02);
+      armL.rotation.z = -0.16;
+      armLPivot.add(armL);
+
+      const armRPivot = new THREE.Group();
+      armRPivot.position.set(0.44, 0.84, 0.05);
+      const armR = new THREE.Mesh(limbGeo, pinkMat);
+      armR.scale.set(0.82, 1.35, 0.82);
+      armR.position.set(0.04, -0.2, 0.02);
+      armR.rotation.z = 0.16;
+      armRPivot.add(armR);
+
+      const footLPivot = new THREE.Group();
+      footLPivot.position.set(-0.24, 0.24, 0.06);
       const footL = new THREE.Mesh(limbGeo, pinkMat);
       footL.scale.set(1.05, 0.85, 1.35);
-      footL.position.set(-0.24, 0.14, 0.14);
+      footL.position.set(0, -0.1, 0.08);
+      footLPivot.add(footL);
+
+      const footRPivot = new THREE.Group();
+      footRPivot.position.set(0.24, 0.24, 0.06);
       const footR = new THREE.Mesh(limbGeo, pinkMat);
       footR.scale.set(1.05, 0.85, 1.35);
-      footR.position.set(0.24, 0.14, 0.14);
+      footR.position.set(0, -0.1, 0.08);
+      footRPivot.add(footR);
 
       const tail = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), pinkMat);
       tail.position.set(0, 0.36, -0.44);
@@ -660,9 +675,15 @@
       hat.rotation.z = -0.14;
 
       group.add(
-        marker, body, belly, armL, armR, footL, footR, tail,
+        marker, body, belly, armLPivot, armRPivot, footLPivot, footRPivot, tail,
         head, earL, earInL, earR, earInR, muzzle, nose, eyeL, eyeR, hat
       );
+      group.userData.limbs = {
+        armL: armLPivot,
+        armR: armRPivot,
+        footL: footLPivot,
+        footR: footRPivot
+      };
       return group;
     }
 
@@ -1688,6 +1709,7 @@
           waitTimer -= delta;
           bearGroup.position.y = Math.sin(elapsed * 3) * 0.03;
           bearGroup.rotation.z = 0;
+          animatePetLimbs(bearGroup, 'idle', elapsed);
         } else {
           const dist = bearGroup.position.distanceTo(targetPos);
           if (dist < 0.15) {
@@ -1868,6 +1890,7 @@
         }
       } else if (state === 'HAPPY') {
         happyTimer -= delta;
+        animatePetLimbs(bearGroup, 'happy', elapsed);
         if (currentHappyMode === 'RUB') {
           bearGroup.position.y = Math.abs(Math.sin(elapsed * 6)) * 0.14;
           bearGroup.rotation.z = Math.sin(elapsed * 7) * 0.16;
@@ -1907,6 +1930,7 @@
             resolveObstacles(courierGroup.position, 0.55);
             courierGroup.rotation.y = Math.atan2(dir.x, dir.z);
             courierGroup.position.y = Math.abs(Math.sin(elapsed * 13)) * 0.12;
+            animatePetLimbs(courierGroup, 'walk', elapsed);
           } else {
             courierState = 'STAYING';
             doorForceOpen = false;
@@ -1921,8 +1945,10 @@
           if (courierHappyTimer > 0) {
             courierHappyTimer -= delta;
             courierGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.35;
+            animatePetLimbs(courierGroup, 'happy', elapsed);
           } else {
             courierGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.06;
+            animatePetLimbs(courierGroup, 'idle', elapsed);
           }
 
           // 2匹が近づいたら重ならないよう押し返し、たまに向き合って一緒に跳ねる
@@ -2103,6 +2129,32 @@
       if (pos.y < 0) pos.y = 0;
     }
 
+    function animatePetLimbs(group, mode, elapsed) {
+      const limbs = group && group.userData && group.userData.limbs;
+      if (!limbs) return;
+
+      if (mode === 'walk') {
+        const swing = Math.sin(elapsed * 11);
+        limbs.armL.rotation.set(swing * 0.55, 0, 0);
+        limbs.armR.rotation.set(-swing * 0.55, 0, 0);
+        limbs.footL.rotation.x = -swing * 0.45;
+        limbs.footR.rotation.x = swing * 0.45;
+      } else if (mode === 'happy') {
+        const wave = Math.sin(elapsed * 14) * 0.25;
+        limbs.armL.rotation.set(-2.2 + wave, 0, -0.25);
+        limbs.armR.rotation.set(-2.2 - wave, 0, 0.25);
+        limbs.footL.rotation.x = 0;
+        limbs.footR.rotation.x = 0;
+      } else {
+        // 待機中：自然に腕を下ろしてわずかに揺れる
+        const idle = Math.sin(elapsed * 2.5) * 0.06;
+        limbs.armL.rotation.set(idle, 0, 0);
+        limbs.armR.rotation.set(-idle, 0, 0);
+        limbs.footL.rotation.x = 0;
+        limbs.footR.rotation.x = 0;
+      }
+    }
+
     function moveTowards(target, speed, delta, elapsed) {
       const direction = new THREE.Vector3().subVectors(target, bearGroup.position);
       direction.y = 0;
@@ -2116,6 +2168,7 @@
       clampToRoomFloor(bearGroup.position, 0.65);
       bearGroup.position.y = Math.max(0, Math.abs(Math.sin(elapsed * 12)) * 0.12);
       bearGroup.rotation.z = Math.sin(elapsed * 12) * 0.08;
+      animatePetLimbs(bearGroup, 'walk', elapsed);
     }
 
     window.addEventListener('resize', () => {
