@@ -901,6 +901,8 @@
         const res = await callGas({ action: "get_status", role: senderRole, targetRole: senderRole });
         if (res.status !== "ok" || !res.outing) return;
 
+        const isCourierActive = courierGroup.visible && courierState !== 'HIDDEN';
+
         if (res.outing.status === "OUTING") {
           updateOutingUi(true);
           if (state !== 'GOING_TO_POST' && state !== 'OUTING_GO' && state !== 'OUTING_AWAY') {
@@ -936,7 +938,8 @@
             statusEl.textContent = '状態: お部屋をさんぽ中';
             say('ふわ〜、いい天気だなあ');
           }
-        } catch (e) {
+        }
+      } catch (e) {
         // 通信エラー時は現在の表示を維持
       }
     }
