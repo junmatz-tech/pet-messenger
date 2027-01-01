@@ -916,8 +916,26 @@
     const goatGroup = createGoatModel();
     goatGroup.visible = false;
     scene.add(goatGroup);
-    let goatState = 'HIDDEN'; // 'HIDDEN' | 'GOING_POST' | 'EXITING'
+    let goatState = 'HIDDEN'; // 'HIDDEN' | 'GOING_POST' | 'EXITING' | 'VISIT_ENTER' | 'VISIT_EXIT'
     let goatTimer = 0;
+    let goatVisitStayTimer = 0;
+
+    function summonGoatVisitor(letterPreview = '') {
+      // すでに別キャラが滞在中のときは、入室で消さず短時間だけ挨拶して帰す
+      const hasOtherGuest = courierGroup.visible && courierState !== 'HIDDEN';
+      goatGroup.visible = true;
+      goatTimer = 0;
+      goatVisitStayTimer = hasOtherGuest ? 1.8 : 3.2;
+      goatState = 'VISIT_ENTER';
+      goatGroup.position.set(4.55, 0, -1.65);
+      doorForceOpen = true;
+      statusEl.textContent = '状態: 白ヤギさんが代走配達中！';
+      say(
+        letterPreview
+          ? `（白ヤギ）メェ〜！留守番の代わりに届けてきたよ「${letterPreview}…」`
+          : '（白ヤギ）メェ〜！手紙を置いてすぐ戻るね！'
+      );
+    }
 
     // 自分のペット（owner=柴犬 / partner=ピンクの熊）
     const bearGroup = senderRole === 'partner' ? createBearModel() : createShibaModel();
@@ -1205,7 +1223,7 @@
         doorForceOpen = true;
         statusEl.textContent = '状態: 白ヤギさんが代走中！';
         say('（白ヤギ）メェ〜！留守番の代わりに届けてくるね！');
-        callGas({ action: "send", message: msg, role: senderRole }).catch(() => {});
+        callGas({ action: "send", message: msg, role: senderRole, via: "goat" }).catch(() => {});
         return;
       }
 
@@ -1228,6 +1246,12 @@
         if (result.status === "ok" && Array.isArray(result.messages) && result.messages.length > 0) {
           receivedLetters.unshift(...result.messages);
           renderInbox();
+          const latest = result.messages[0];
+          const isGoatDelivery = latest && (latest.via === 'goat' || latest.courier === 'goat');
+          if (isGoatDelivery) {
+            summonGoatVisitor(String(latest.body || '').slice(0, 18));
+            return;
+          }
           const courierName = senderRole === 'partner' ? '柴犬' : 'ピンクのくま';
           const alreadyHere = courierGroup.visible && courierState === 'STAYING';
           if (alreadyHere) {
@@ -1946,30 +1970,71 @@
       if (goatGroup.visible) {
         goatTimer += delta;
         const postSpot = new THREE.Vector3(-1.2, 0, 1.35);
+        const visitSpot = new THREE.Vector3(1.55, 0, -1.25);
         const exitSpot = new THREE.Vector3(4.65, 0, -1.65);
-        const dest = goatState === 'GOING_POST' ? postSpot : exitSpot;
-        const dir = new THREE.Vector3(dest.x - goatGroup.position.x, 0, dest.z - goatGroup.position.z);
-        const dist = dir.length();
-        if (dist > 0.35 && goatTimer < 8.0) {
-          dir.normalize();
-          goatGroup.position.addScaledVector(dir, 2.6 * delta);
-          // ちゃぶ台や家具を透過しないよう当たり判定を適用
-          resolveObstacles(goatGroup.position, 0.55);
-          resolveObstacles(goatGroup.position, 0.55);
-          if (goatState === 'GOING_POST') {
+
+        if (goatState === 'VISIT_ENTER') {
+          const dir = new THREE.Vector3(visitSpot.x - goatGroup.position.x, 0, visitSpot.z - goatGroup.position.z);
+          const dist = dir.length();
+          if (dist > 0.35 && goatTimer < 5.0) {
+            dir.normalize();
+            goatGroup.position.addScaledVector(dir, 2.6 * delta);
+            resolveObstacles(goatGroup.position, 0.55);
             clampToRoomFloor(goatGroup.position, 0.65);
+            goatGroup.rotation.y = Math.atan2(dir.x, dir.z);
+            goatGroup.position.y = Math.max(0, Math.abs(Math.sin(elapsed * 14)) * 0.14);
+          } else {
+            goatState = 'VISIT_STAY';
+            goatTimer = 0;
+            doorForceOpen = false;
           }
-          goatGroup.rotation.y = Math.atan2(dir.x, dir.z);
-          goatGroup.position.y = Math.max(0, Math.abs(Math.sin(elapsed * 14)) * 0.14);
-        } else if (goatState === 'GOING_POST') {
-          goatState = 'EXITING';
-          goatTimer = 0;
-          say('（白ヤギ）手紙を受け取ったよ、メェ〜！');
+        } else if (goatState === 'VISIT_STAY') {
+          goatVisitStayTimer -= delta;
+          goatGroup.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.18;
+          if (goatVisitStayTimer <= 0) {
+            goatState = 'VISIT_EXIT';
+            goatTimer = 0;
+            doorForceOpen = true;
+            say('（白ヤギ）それじゃ、次の便へ行くね〜！');
+          }
+        } else if (goatState === 'VISIT_EXIT') {
+          const dir = new THREE.Vector3(exitSpot.x - goatGroup.position.x, 0, exitSpot.z - goatGroup.position.z);
+          const dist = dir.length();
+          if (dist > 0.35 && goatTimer < 5.0) {
+            dir.normalize();
+            goatGroup.position.addScaledVector(dir, 2.7 * delta);
+            goatGroup.rotation.y = Math.atan2(dir.x, dir.z);
+            goatGroup.position.y = Math.max(0, Math.abs(Math.sin(elapsed * 14)) * 0.14);
+          } else {
+            goatGroup.visible = false;
+            goatState = 'HIDDEN';
+            doorForceOpen = false;
+            statusEl.textContent = bearGroup.visible ? '状態: お部屋をさんぽ中' : '状態: お出かけ中（手渡し待ち）';
+          }
         } else {
-          goatGroup.visible = false;
-          goatState = 'HIDDEN';
-          doorForceOpen = false;
-          statusEl.textContent = bearGroup.visible ? '状態: お部屋をさんぽ中' : '状態: お出かけ中（手渡し待ち）';
+          const dest = goatState === 'GOING_POST' ? postSpot : exitSpot;
+          const dir = new THREE.Vector3(dest.x - goatGroup.position.x, 0, dest.z - goatGroup.position.z);
+          const dist = dir.length();
+          if (dist > 0.35 && goatTimer < 8.0) {
+            dir.normalize();
+            goatGroup.position.addScaledVector(dir, 2.6 * delta);
+            resolveObstacles(goatGroup.position, 0.55);
+            resolveObstacles(goatGroup.position, 0.55);
+            if (goatState === 'GOING_POST') {
+              clampToRoomFloor(goatGroup.position, 0.65);
+            }
+            goatGroup.rotation.y = Math.atan2(dir.x, dir.z);
+            goatGroup.position.y = Math.max(0, Math.abs(Math.sin(elapsed * 14)) * 0.14);
+          } else if (goatState === 'GOING_POST') {
+            goatState = 'EXITING';
+            goatTimer = 0;
+            say('（白ヤギ）手紙を受け取ったよ、メェ〜！');
+          } else {
+            goatGroup.visible = false;
+            goatState = 'HIDDEN';
+            doorForceOpen = false;
+            statusEl.textContent = bearGroup.visible ? '状態: お部屋をさんぽ中' : '状態: お出かけ中（手渡し待ち）';
+          }
         }
       }
 
