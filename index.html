@@ -175,6 +175,7 @@
   <div id="header">
     <div class="status-badge" id="pet-status">状態: お部屋をさんぽ中</div>
     <div class="header-actions">
+      <button class="small-btn" id="btn-send-off" style="display:none; background:#ffd166; color:#5c4938;">👋 お見送り</button>
       <button class="small-btn" id="btn-call-home" style="background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
       <button class="small-btn" id="btn-inbox">手紙箱 (0)</button>
       <button class="small-btn" id="btn-reset-cam">視点リセット</button>
@@ -851,6 +852,26 @@
     courierGroup.visible = false;
     scene.add(courierGroup);
     let courierTimer = 0;
+    let courierState = 'HIDDEN'; // 'HIDDEN' | 'ENTER_WAIT' | 'ENTERING' | 'STAYING' | 'EXITING'
+    let courierDoorWait = 0;
+    let courierHappyTimer = 0;
+    let courierInteractTimer = 0;
+    const sendOffBtnEl = document.getElementById('btn-send-off');
+
+    function startCourierExit() {
+      if (!courierGroup.visible || courierState === 'EXITING') return;
+      courierState = 'EXITING';
+      courierDoorWait = 0.6;
+      doorForceOpen = true;
+      if (sendOffBtnEl) sendOffBtnEl.style.display = 'none';
+      const courierName = senderRole === 'partner' ? '柴犬' : 'ピンクのくま';
+      statusEl.textContent = `状態: ${courierName}をお見送り中`;
+      say(`${courierName}、また遊びに来てね〜！`);
+    }
+
+    if (sendOffBtnEl) {
+      sendOffBtnEl.onclick = startCourierExit;
+    }
 
     // 行動制御
     let state = 'WANDERING';
@@ -936,6 +957,7 @@
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let isPettingDrag = false;
+    let activePetTarget = 'self'; // 'self' | 'courier'
     let pointerDownPos = { x: 0, y: 0 };
     let lastPetX = 0;
     let petRubAccum = 0;
@@ -961,18 +983,18 @@
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     }
 
-    function isHitBear(clientX, clientY) {
+    function getHitPet(clientX, clientY) {
       setPointerNdc(clientX, clientY);
       raycaster.setFromCamera(pointer, camera);
-      if (courierGroup.visible) {
+      if (courierGroup.visible && courierState === 'STAYING') {
         const cHits = raycaster.intersectObjects(courierGroup.children, true);
-        if (cHits.length > 0) return true;
+        if (cHits.length > 0) return 'courier';
       }
       if (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY') {
-        return false;
+        return null;
       }
       const hits = raycaster.intersectObjects(bearGroup.children, true);
-      return hits.length > 0;
+      return hits.length > 0 ? 'self' : null;
     }
 
     function pickLine(list) {
@@ -1050,11 +1072,18 @@
           renderInbox();
           state = 'HAPPY';
           happyTimer = 4.5;
-          courierGroup.position.set(-2.6, 0, 2.6);
+          if (state === 'SLEEPING') {
+            wakeUpFromSleep({ x: 1.9, z: 2.2 }, 60.0);
+          }
+          courierGroup.position.set(4.55, 0, -1.65);
           courierGroup.visible = true;
-          courierTimer = 300.0;
+          courierState = 'ENTER_WAIT';
+          courierDoorWait = 0.7;
+          courierTimer = 45.0; // 45秒ほど滞在（お見送りボタンですぐ帰せる）
+          doorForceOpen = true;
+          if (sendOffBtnEl) sendOffBtnEl.style.display = 'inline-block';
           const courierName = senderRole === 'partner' ? '柴犬' : 'ピンクのくま';
-          statusEl.textContent = `状態: ${courierName}が配達に来た！`;
+          statusEl.textContent = `状態: ${courierName}が遊びに来た！`;
           say(`${courierName}が手紙を届けてくれたよ！「${result.messages[0].body.slice(0, 18)}…」`);
         } else {
           state = 'WANDERING';
@@ -1273,8 +1302,10 @@
     };
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (isHitBear(e.clientX, e.clientY)) {
+      const hit = getHitPet(e.clientX, e.clientY);
+      if (hit) {
         isPettingDrag = true;
+        activePetTarget = hit;
         pointerDownPos = { x: e.clientX, y: e.clientY };
         lastPetX = e.clientX;
         petRubAccum = 0;
@@ -1290,14 +1321,20 @@
 
       if (petRubAccum >= 24) {
         petRubAccum = 0;
-        if (state === 'SLEEPING') {
-          wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
+        if (activePetTarget === 'courier') {
+          courierHappyTimer = 1.6;
+          statusEl.textContent = '状態: ゲストをなでなで中';
+          say('（ゲスト）えへへ、やさしくしてくれてありがとう〜');
+        } else {
+          if (state === 'SLEEPING') {
+            wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
+          }
+          currentHappyMode = 'RUB';
+          state = 'HAPPY';
+          happyTimer = 1.6;
+          statusEl.textContent = '状態: さすられてうっとり';
+          say(pickLine(rubLines));
         }
-        currentHappyMode = 'RUB';
-        state = 'HAPPY';
-        happyTimer = 1.6;
-        statusEl.textContent = '状態: さすられてうっとり';
-        say(pickLine(rubLines));
       }
     });
 
@@ -1308,14 +1345,20 @@
       controls.enabled = true;
 
       if (totalMove < 8 && currentHappyMode !== 'RUB') {
-        if (state === 'SLEEPING') {
-          wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
+        if (activePetTarget === 'courier') {
+          courierHappyTimer = 1.4;
+          statusEl.textContent = '状態: ゲストとあいさつ中';
+          say('（ゲスト）ん？なにか用かな〜？');
+        } else {
+          if (state === 'SLEEPING') {
+            wakeUpFromSleep({ x: 1.9, z: 2.2 }, 30.0);
+          }
+          currentHappyMode = 'POKE';
+          state = 'HAPPY';
+          happyTimer = 1.6;
+          statusEl.textContent = '状態: ツンツンされて反応中';
+          say(pickLine(pokeLines));
         }
-        currentHappyMode = 'POKE';
-        state = 'HAPPY';
-        happyTimer = 1.6;
-        statusEl.textContent = '状態: ツンツンされて反応中';
-        say(pickLine(pokeLines));
       }
       currentHappyMode = 'JUMP';
     });
@@ -1349,11 +1392,17 @@
         } else {
           const dist = bearGroup.position.distanceTo(targetPos);
           if (dist < 0.15) {
-            if (sleepCooldown <= 0 && Math.random() < 0.08) {
+            // ゲストがいる間は絶対に寝ない。いないときもごくまれ（2%）だけお昼寝する
+            if (!courierGroup.visible && sleepCooldown <= 0 && Math.random() < 0.02) {
               enterSleep(true);
             } else {
-              waitTimer = 1.5 + Math.random() * 2.0;
-              pickRandomTarget();
+              waitTimer = 1.8 + Math.random() * 2.2;
+              if (courierGroup.visible && courierState === 'STAYING') {
+                // 来客中はゲストの近く（ちゃぶ台の反対側）へ寄っておもてなしする
+                targetPos.set(0.2, 0, 2.05);
+              } else {
+                pickRandomTarget();
+              }
             }
           } else {
             moveTowards(targetPos, 1.4, delta, elapsed);
@@ -1523,24 +1572,85 @@
       }
 
       if (courierGroup.visible) {
-        courierTimer -= delta;
         const deliverySpot = new THREE.Vector3(0.2, 0, -1.85);
-        const cDist = courierGroup.position.distanceTo(deliverySpot);
-        if (cDist > 0.15) {
-          const dir = new THREE.Vector3().subVectors(deliverySpot, courierGroup.position);
-          dir.y = 0;
-          dir.normalize();
-          courierGroup.position.addScaledVector(dir, 2.2 * delta);
-          resolveObstacles(courierGroup.position, 0.55);
-          resolveObstacles(courierGroup.position, 0.55);
-          courierGroup.rotation.y = Math.atan2(dir.x, dir.z);
-          courierGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.14;
-        } else {
+        const exitSpot = new THREE.Vector3(4.65, 0, -1.65);
+
+        if (courierState === 'ENTER_WAIT') {
+          courierDoorWait -= delta;
+          if (courierDoorWait <= 0) {
+            courierState = 'ENTERING';
+          }
+        } else if (courierState === 'ENTERING') {
+          const cDist = Math.hypot(deliverySpot.x - courierGroup.position.x, deliverySpot.z - courierGroup.position.z);
+          if (cDist > 0.25) {
+            const dir = new THREE.Vector3().subVectors(deliverySpot, courierGroup.position);
+            dir.y = 0;
+            dir.normalize();
+            courierGroup.position.addScaledVector(dir, 2.2 * delta);
+            resolveObstacles(courierGroup.position, 0.55);
+            courierGroup.rotation.y = Math.atan2(dir.x, dir.z);
+            courierGroup.position.y = Math.abs(Math.sin(elapsed * 13)) * 0.12;
+          } else {
+            courierState = 'STAYING';
+            doorForceOpen = false;
+          }
+        } else if (courierState === 'STAYING') {
+          courierTimer -= delta;
           courierGroup.lookAt(bearGroup.position.x, 0, bearGroup.position.z);
-          courierGroup.position.y = Math.abs(Math.sin(elapsed * 8)) * 0.15;
-        }
-        if (courierTimer <= 0) {
-          courierGroup.visible = false;
+          if (courierHappyTimer > 0) {
+            courierHappyTimer -= delta;
+            courierGroup.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.35;
+          } else {
+            courierGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.06;
+          }
+
+          // 2匹が近づいたら重ならないよう押し返し、たまに向き合って一緒に跳ねる
+          const sepDx = bearGroup.position.x - courierGroup.position.x;
+          const sepDz = bearGroup.position.z - courierGroup.position.z;
+          const sepDist = Math.hypot(sepDx, sepDz);
+          if (sepDist < 1.25 && sepDist > 0.001) {
+            const push = (1.25 - sepDist) * 0.5;
+            const nx = sepDx / sepDist;
+            const nz = sepDz / sepDist;
+            bearGroup.position.x += nx * push;
+            bearGroup.position.z += nz * push;
+            courierGroup.position.x -= nx * push;
+            courierGroup.position.z -= nz * push;
+          }
+
+          courierInteractTimer += delta;
+          if (courierInteractTimer >= 12.0 && state === 'WANDERING') {
+            courierInteractTimer = 0;
+            courierHappyTimer = 1.6;
+            currentHappyMode = 'JUMP';
+            state = 'HAPPY';
+            happyTimer = 1.6;
+            say('ふたりで仲よくおしゃべり中♪');
+          }
+
+          if (courierTimer <= 0) {
+            startCourierExit();
+          }
+        } else if (courierState === 'EXITING') {
+          if (courierDoorWait > 0) {
+            courierDoorWait -= delta;
+          } else {
+            const eDist = Math.hypot(exitSpot.x - courierGroup.position.x, exitSpot.z - courierGroup.position.z);
+            if (eDist > 0.25) {
+              const dir = new THREE.Vector3().subVectors(exitSpot, courierGroup.position);
+              dir.y = 0;
+              dir.normalize();
+              courierGroup.position.addScaledVector(dir, 2.3 * delta);
+              courierGroup.rotation.y = Math.atan2(dir.x, dir.z);
+              courierGroup.position.y = Math.abs(Math.sin(elapsed * 13)) * 0.12;
+            } else {
+              courierGroup.visible = false;
+              courierState = 'HIDDEN';
+              doorForceOpen = false;
+              if (sendOffBtnEl) sendOffBtnEl.style.display = 'none';
+              statusEl.textContent = '状態: お部屋をさんぽ中';
+            }
+          }
         }
       }
 
