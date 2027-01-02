@@ -228,6 +228,7 @@
       <button class="small-btn" id="btn-call-home" style="background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
       <button class="small-btn" id="btn-room">🏠 模様替え</button>
       <button class="small-btn" id="btn-inbox">手紙箱 (0)</button>
+      <button class="small-btn" id="btn-follow-cam">🎥 追尾</button>
       <button class="small-btn" id="btn-reset-cam">視点リセット</button>
     </div>
   </div>
@@ -396,7 +397,32 @@
     controls.minDistance = 4;
     controls.maxDistance = 16;
 
+    let isFollowCam = false;
+    let followNeedZoom = false;
+    const prevFollowPos = new THREE.Vector3();
+    let hasPrevFollowPos = false;
+    const followCamBtnEl = document.getElementById('btn-follow-cam');
+
+    function setFollowCam(enabled) {
+      isFollowCam = enabled;
+      followNeedZoom = enabled;
+      hasPrevFollowPos = false;
+      if (followCamBtnEl) {
+        followCamBtnEl.textContent = enabled ? '🎥 追尾中' : '🎥 追尾';
+        followCamBtnEl.style.background = enabled ? '#ff8fa3' : 'rgba(255, 255, 255, 0.95)';
+        followCamBtnEl.style.color = enabled ? '#ffffff' : '#5c4938';
+      }
+      controls.minDistance = enabled ? 2.2 : 4;
+    }
+
+    if (followCamBtnEl) {
+      followCamBtnEl.onclick = () => {
+        setFollowCam(!isFollowCam);
+      };
+    }
+
     document.getElementById('btn-reset-cam').onclick = () => {
+      setFollowCam(false);
       camera.position.copy(defaultCamPos);
       controls.target.set(0, 0.8, 0);
       controls.update();
@@ -2780,6 +2806,44 @@
       if (courierGroup.visible) {
         const guestExpr = courierHappyTimer > 0 ? 'happy' : 'normal';
         updatePetExpression(courierGroup, guestExpr, elapsed + 1.7);
+      }
+
+      if (isFollowCam) {
+        const focusTarget = bearGroup.visible
+          ? bearGroup
+          : (courierGroup.visible ? courierGroup : (goatGroup.visible ? goatGroup : null));
+
+        if (focusTarget) {
+          const desiredLook = new THREE.Vector3(
+            focusTarget.position.x,
+            focusTarget.position.y + 0.85,
+            focusTarget.position.z
+          );
+
+          if (hasPrevFollowPos) {
+            const moveDelta = new THREE.Vector3().subVectors(desiredLook, prevFollowPos);
+            camera.position.add(moveDelta);
+          }
+          prevFollowPos.copy(desiredLook);
+          hasPrevFollowPos = true;
+
+          controls.target.lerp(desiredLook, Math.min(1, delta * 8));
+
+          if (followNeedZoom) {
+            const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+            const curDist = offset.length();
+            if (curDist > 0.01) {
+              const targetDist = 3.2;
+              const nextDist = THREE.MathUtils.lerp(curDist, targetDist, Math.min(1, delta * 6));
+              offset.setLength(nextDist);
+              offset.y = THREE.MathUtils.lerp(offset.y, 1.35, Math.min(1, delta * 6));
+              camera.position.copy(controls.target).add(offset);
+              if (Math.abs(curDist - targetDist) < 0.08) {
+                followNeedZoom = false;
+              }
+            }
+          }
+        }
       }
 
       controls.update();
