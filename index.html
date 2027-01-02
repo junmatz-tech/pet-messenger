@@ -288,12 +288,18 @@
     <div class="modal-card">
       <h3 id="mail-modal-title">相手へ手紙を送る（Gmail送信）</h3>
       <textarea id="mail-text" placeholder="ここにメッセージを入力してね..."></textarea>
-      <div style="margin-bottom:12px;">
+      <div style="margin-bottom:10px;">
         <label style="display:inline-block; padding:8px 12px; background:#fff7ed; border:1px solid #eeddd3; border-radius:10px; font-size:12px; font-weight:bold; color:#5c4938; cursor:pointer;">
           📎 写真・短い動画を添える（10MBまで）
           <input type="file" id="mail-file" accept="image/*,video/*" style="display:none;" />
         </label>
         <span id="mail-file-name" style="font-size:11px; color:#8c735b; margin-left:6px;"></span>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label for="mail-gift" style="display:block; font-size:12px; font-weight:bold; color:#5c4938; margin-bottom:4px;">🎁 おやつをプレゼント（相手の棚に追加）</label>
+        <select id="mail-gift" style="width:100%; padding:9px 10px; border:2px solid #eeddd3; border-radius:10px; font-size:13px; color:#4a3b32; background:#fff;">
+          <option value="">プレゼントなし</option>
+        </select>
       </div>
       <div class="modal-actions">
         <button id="btn-cancel">やめる</button>
@@ -2217,6 +2223,12 @@
         mailFileNameEl.textContent = '';
       }
 
+      const giftTreatId = mailGiftSelect ? mailGiftSelect.value : '';
+      if (giftTreatId) {
+        callGas({ action: 'gift_treat', role: senderRole, treatId: giftTreatId, qty: 1 }).catch(() => {});
+        if (mailGiftSelect) mailGiftSelect.value = '';
+      }
+
       mailModal.style.display = 'none';
       mailInput.value = '';
 
@@ -2337,14 +2349,68 @@
     };
 
     const TREAT_CATALOG = [
-      { id: 'kouign', label: '🥐 クイニーアマン', kind: 'pastry', color: 0xc68642, line: 'うわっ、キャラメリゼがパリパリで甘い〜！ほっぺ落ちそう！' },
-      { id: 'bone', label: '🦴 ほねっこ', kind: 'bone', color: 0xf5efe6, line: 'カリカリ最高！宝物にしちゃうぞ〜' },
-      { id: 'apple', label: '🍎 りんご', kind: 'fruit', color: 0xd62828, line: 'シャキシャキでみずみずしいね！' },
-      { id: 'onigiri', label: '🍙 おにぎり', kind: 'pastry', color: 0xfffdf9, line: '海苔のいい香り〜、しっかり食べて元気出た！' },
-      { id: 'fish', label: '🐟 焼き魚', kind: 'fish', color: 0x8d99ae, line: '香ばしい〜！しっぽが止まらないよ' },
-      { id: 'milk', label: '🥛 ホットミルク', kind: 'cup', color: 0xffffff, line: 'ごくごく…あったかくて眠くなってきたな' },
-      { id: 'tea', label: '🍵 ハーブティー', kind: 'cup', color: 0x95d5b2, line: 'スッと落ち着く香りだね、ごちそうさま' }
+      // 既定の定番（いつでも2つだけ）
+      { id: 'tea', label: '🍵 お茶・お水', kind: 'cup', category: 'staple', shelfDays: 999, line: 'スッと落ち着くね、ごちそうさま' },
+      { id: 'cookie', label: '🍪 クッキー', kind: 'pastry', category: 'staple', shelfDays: 14, line: 'サクサクでおいしい〜！' },
+      // 柴犬のとっておき
+      { id: 'fish', label: '🐟 焼き魚', kind: 'fish', category: 'shiba', shelfDays: 3, line: '香ばしい〜！しっぽが止まらないよ' },
+      { id: 'bone', label: '🦴 ほねっこ', kind: 'bone', category: 'shiba', shelfDays: 10, line: 'カリカリ最高！宝物にしちゃうぞ〜' },
+      // ピンクのクマのとっておき
+      { id: 'kouign', label: '🥐 クイニーアマン', kind: 'pastry', category: 'bear', shelfDays: 4, line: 'キャラメリゼがパリパリで甘い〜！' },
+      { id: 'apple', label: '🍎 りんご', kind: 'fruit', category: 'bear', shelfDays: 5, line: 'シャキシャキでみずみずしいね！' },
+      // 白ヤギさんへの代走お礼
+      { id: 'clover', label: '🍀 クローバー', kind: 'fruit', category: 'goat', shelfDays: 2, line: '（白ヤギ）メェ〜！甘い草のお礼ありがとう！' }
     ];
+
+    const INV_STORAGE_KEY = `pet_treat_inv_${senderRole}`;
+    let treatInventory = [];
+
+    function loadLocalInventory() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(INV_STORAGE_KEY) || '[]');
+        treatInventory = Array.isArray(raw) ? raw : [];
+      } catch (e) {
+        treatInventory = [];
+      }
+    }
+    loadLocalInventory();
+
+    function saveLocalInventory(list) {
+      treatInventory = Array.isArray(list) ? list : [];
+      localStorage.setItem(INV_STORAGE_KEY, JSON.stringify(treatInventory));
+    }
+
+    async function syncInventory() {
+      try {
+        const res = await callGas({ action: 'get_inventory', role: senderRole });
+        if (res.status === 'ok' && Array.isArray(res.inventory)) {
+          saveLocalInventory(res.inventory);
+        }
+      } catch (e) {
+        // オフライン時はローカル在庫を維持
+      }
+    }
+
+    function getFreshnessInfo(item, invEntry) {
+      if (item.category === 'staple' || !invEntry || !invEntry.updatedAt) {
+        return { label: 'いつでも', stale: false };
+      }
+      const elapsedDays = (Date.now() - new Date(invEntry.updatedAt).getTime()) / 86400000;
+      if (elapsedDays >= item.shelfDays) {
+        return { label: 'ちょっと古びたかも', stale: true };
+      }
+      return { label: '新鮮', stale: false };
+    }
+
+    const mailGiftSelect = document.getElementById('mail-gift');
+    if (mailGiftSelect) {
+      TREAT_CATALOG.filter(t => t.category !== 'goat').forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = t.label;
+        mailGiftSelect.appendChild(opt);
+      });
+    }
 
     const treatGroup = new THREE.Group();
     treatGroup.visible = false;
@@ -2355,7 +2421,6 @@
       while (treatGroup.children.length > 0) {
         treatGroup.remove(treatGroup.children[0]);
       }
-      // お皿（縁のある白いお皿）
       const plate = new THREE.Mesh(
         new THREE.CylinderGeometry(0.38, 0.3, 0.05, 24),
         new THREE.MeshStandardMaterial({ color: 0xfffdf9, roughness: 0.35 })
@@ -2363,11 +2428,10 @@
       plate.position.y = 0.025;
       treatGroup.add(plate);
 
-      if (item.id === 'kouign') {
-        // クイニーアマン（層になった丸い焼き菓子＋艶のあるキャラメル天面）
+      if (item.id === 'kouign' || item.id === 'cookie') {
         const base = new THREE.Mesh(
           new THREE.CylinderGeometry(0.24, 0.26, 0.16, 20),
-          new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.55 })
+          new THREE.MeshStandardMaterial({ color: item.id === 'cookie' ? 0xd4a373 : 0xc68642, roughness: 0.55 })
         );
         base.position.y = 0.13;
         const glaze = new THREE.Mesh(
@@ -2377,7 +2441,6 @@
         glaze.position.y = 0.22;
         treatGroup.add(base, glaze);
       } else if (item.id === 'bone') {
-        // ほねっこ（中央の軸＋両端4つのコブ）
         const bMat = new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.7 });
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.38, 12), bMat);
         shaft.rotation.z = Math.PI / 2;
@@ -2389,11 +2452,10 @@
           k.position.set(kx, 0.11, kz);
           treatGroup.add(k);
         }
-      } else if (item.id === 'apple') {
-        // りんご（赤い丸い実＋枝＋緑の葉っぱ）
+      } else if (item.id === 'apple' || item.id === 'clover') {
         const fruit = new THREE.Mesh(
           new THREE.SphereGeometry(0.18, 16, 14),
-          new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.35 })
+          new THREE.MeshStandardMaterial({ color: item.id === 'clover' ? 0x52b788 : 0xd62828, roughness: 0.35 })
         );
         fruit.scale.set(1.05, 0.92, 1.05);
         fruit.position.y = 0.2;
@@ -2410,22 +2472,7 @@
         leaf.position.set(0.08, 0.4, 0.02);
         leaf.rotation.z = 0.4;
         treatGroup.add(fruit, stem, leaf);
-      } else if (item.id === 'onigiri') {
-        // おにぎり（丸みのある三角の白いご飯＋黒い海苔）
-        const rice = new THREE.Mesh(
-          new THREE.ConeGeometry(0.24, 0.34, 3),
-          new THREE.MeshStandardMaterial({ color: 0xfffdf9, roughness: 0.85 })
-        );
-        rice.scale.set(1.05, 1.0, 0.65);
-        rice.position.y = 0.21;
-        const nori = new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 0.18, 0.24),
-          new THREE.MeshStandardMaterial({ color: 0x1d261e, roughness: 0.9 })
-        );
-        nori.position.set(0, 0.14, 0.02);
-        treatGroup.add(rice, nori);
       } else if (item.id === 'fish') {
-        // 焼き魚（細長い胴体＋尾びれ＋焼き目のライン）
         const fishMat = new THREE.MeshStandardMaterial({ color: 0x8d99ae, roughness: 0.6 });
         const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), fishMat);
         body.scale.set(1.85, 0.48, 0.72);
@@ -2436,17 +2483,15 @@
         tail.position.set(0.28, 0.11, 0);
         treatGroup.add(body, tail);
       } else if (item.kind === 'cup') {
-        // マグカップ（取っ手＋中身の色をミルク/ハーブティーで変える）
         const cupMat = new THREE.MeshStandardMaterial({ color: 0xfffdf9, roughness: 0.3 });
         const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.26, 18), cupMat);
         cup.position.y = 0.18;
         const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.022, 8, 14, Math.PI), cupMat);
         handle.position.set(0.15, 0.18, 0);
         handle.rotation.z = -Math.PI / 2;
-        const liquidColor = item.id === 'tea' ? 0x80b918 : 0xfdf0d5;
         const liquid = new THREE.Mesh(
           new THREE.CylinderGeometry(0.145, 0.145, 0.02, 16),
-          new THREE.MeshStandardMaterial({ color: liquidColor, roughness: 0.2 })
+          new THREE.MeshStandardMaterial({ color: 0x80b918, roughness: 0.2 })
         );
         liquid.position.y = 0.3;
         treatGroup.add(cup, handle, liquid);
@@ -2491,13 +2536,56 @@
 
     function renderTreatChoices() {
       treatChoicesEl.innerHTML = '';
-      TREAT_CATALOG.forEach((item) => {
-        const btn = document.createElement('button');
-        btn.textContent = item.label;
-        btn.style.cssText = 'padding:10px 8px; border:1px solid #eeddd3; border-radius:12px; background:#fff7ed; color:#4a3b32; font-size:12px; font-weight:bold; cursor:pointer;';
-        btn.onclick = async () => {
+      const isGoatVisiting = goatGroup.visible && goatState !== 'HIDDEN';
+      const isCourierVisiting = courierGroup.visible && courierTimer > 0;
+
+      const list = isGoatVisiting
+        ? TREAT_CATALOG.filter(t => t.category === 'goat' || t.id === 'tea')
+        : TREAT_CATALOG.filter(t => {
+            if (t.category === 'goat') return false;
+            if (t.category === 'staple') return true;
+            const entry = treatInventory.find(e => e.treatId === t.id && e.count > 0);
+            return Boolean(entry);
+          });
+
+      list.forEach((item) => {
+        const entry = treatInventory.find(e => e.treatId === item.id);
+        const count = entry ? entry.count : 0;
+        const fresh = getFreshnessInfo(item, entry);
+
+        const card = document.createElement('div');
+        card.style.cssText = 'border:1px solid #eeddd3; border-radius:12px; background:#fff7ed; padding:8px; display:flex; flex-direction:column; gap:6px;';
+
+        const useBtn = document.createElement('button');
+        const countText = item.category === 'staple' || isGoatVisiting ? '' : ` ×${count}`;
+        useBtn.innerHTML = `${item.label}${countText}<div style="font-size:10px; color:${fresh.stale ? '#c92a2a' : '#8c735b'}; margin-top:2px;">${fresh.label}</div>`;
+        useBtn.style.cssText = 'border:none; background:transparent; color:#4a3b32; font-size:12px; font-weight:bold; cursor:pointer; text-align:left; padding:0;';
+
+        useBtn.onclick = async () => {
           treatModal.style.display = 'none';
-          const isCourierVisiting = courierGroup.visible && courierTimer > 0;
+
+          if (isGoatVisiting) {
+            buildTreatMesh(item);
+            placeTreatInFrontOf(goatGroup);
+            statusEl.textContent = `状態: 白ヤギさんに${item.label}をお礼中`;
+            say(item.category === 'goat' ? item.line : '（白ヤギ）メェ〜！温かいお茶ありがとう！');
+            goatVisitStayTimer = Math.max(goatVisitStayTimer, 4.0);
+            return;
+          }
+
+          if (item.category !== 'staple') {
+            try {
+              const res = await callGas({ action: 'consume_treat', role: senderRole, treatId: item.id, qty: 1, mode: 'use' });
+              if (res.status === 'ok' && Array.isArray(res.inventory)) {
+                saveLocalInventory(res.inventory);
+              } else {
+                saveLocalInventory(treatInventory.map(e => e.treatId === item.id ? { ...e, count: Math.max(0, e.count - 1) } : e));
+              }
+            } catch (e) {
+              saveLocalInventory(treatInventory.map(e => e.treatId === item.id ? { ...e, count: Math.max(0, e.count - 1) } : e));
+            }
+          }
+
           if (isCourierVisiting) {
             buildTreatMesh(item);
             placeTreatInFrontOf(courierGroup);
@@ -2506,10 +2594,7 @@
             say(`${item.label}、おいしい〜！もう少しここでゆっくりしていくね`);
             try {
               await callGas({ action: 'give_reward', courierRole: courierRole, reward: item.label });
-            } catch (e) {
-              // 通信エラー時も演出は継続
-            }
-            // おやつをあげてもすぐ帰らず、少しだけ滞在を延ばす（最大180秒）
+            } catch (e) {}
             courierTimer = Math.min(180.0, Math.max(courierTimer, 90.0));
             return;
           }
@@ -2528,22 +2613,48 @@
           state = 'HAPPY';
           happyTimer = 3.2;
           statusEl.textContent = `状態: ${item.label}を満喫中`;
-          say(item.line);
+          say(fresh.stale ? `${item.line}（ちょっと古びてたけど気にしない！）` : item.line);
         };
-        treatChoicesEl.appendChild(btn);
+        card.appendChild(useBtn);
+
+        if (item.category !== 'staple' && !isGoatVisiting && count > 0) {
+          const trashBtn = document.createElement('button');
+          trashBtn.textContent = '🗑 お片付け';
+          trashBtn.style.cssText = 'border:none; border-radius:8px; background:#e9ecef; color:#5c4938; font-size:10px; font-weight:bold; padding:4px 6px; cursor:pointer;';
+          trashBtn.onclick = async () => {
+            try {
+              const res = await callGas({ action: 'consume_treat', role: senderRole, treatId: item.id, qty: 1, mode: 'trash' });
+              if (res.status === 'ok' && Array.isArray(res.inventory)) {
+                saveLocalInventory(res.inventory);
+              } else {
+                saveLocalInventory(treatInventory.map(e => e.treatId === item.id ? { ...e, count: Math.max(0, e.count - 1) } : e));
+              }
+            } catch (e) {
+              saveLocalInventory(treatInventory.map(e => e.treatId === item.id ? { ...e, count: Math.max(0, e.count - 1) } : e));
+            }
+            renderTreatChoices();
+            say(`${item.label}をお片付けしたよ。`);
+          };
+          card.appendChild(trashBtn);
+        }
+
+        treatChoicesEl.appendChild(card);
       });
     }
     renderTreatChoices();
 
-    document.getElementById('btn-treat').onclick = () => {
+    document.getElementById('btn-treat').onclick = async () => {
+      const isGoatVisiting = goatGroup.visible && goatState !== 'HIDDEN';
       const isCourierVisiting = courierGroup.visible && courierTimer > 0;
-      if (!isCourierVisiting && (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY')) {
+      if (!isGoatVisiting && !isCourierVisiting && (!bearGroup.visible || state === 'GOING_TO_POST' || state === 'OUTING_GO' || state === 'OUTING_AWAY')) {
         say('いまお出かけ中だから、お部屋にはいないみたい…');
         return;
       }
-      document.getElementById('treat-modal-title').textContent = isCourierVisiting
-        ? '配達ペットにお駄賃をあげる'
-        : '自分のペットにおやつをあげる';
+      await syncInventory();
+      renderTreatChoices();
+      document.getElementById('treat-modal-title').textContent = isGoatVisiting
+        ? '白ヤギさんにお礼を渡す'
+        : (isCourierVisiting ? '配達ペットにお駄賃をあげる' : 'おやつ・とっておきをあげる');
       treatModal.style.display = 'flex';
     };
 
@@ -3267,6 +3378,7 @@
 
     syncOutingStatus();
     loadHistory();
+    syncInventory();
     setInterval(() => {
       if (state === 'WANDERING' || state === 'SLEEPING' || state === 'OUTING_AWAY') {
         checkMailAtPost();
