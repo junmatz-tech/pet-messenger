@@ -1252,15 +1252,11 @@
       marker.rotation.x = -Math.PI / 2;
       marker.position.y = 0.05;
 
-      // ふっくらした体とお腹（お腹も体と同じピンク）
+      // ふっくらした体
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 20, 16), pinkMat);
       body.scale.set(1.0, 1.12, 0.86);
       body.position.y = 0.6;
       body.castShadow = true;
-
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), pinkMat);
-      belly.scale.set(0.95, 1.08, 0.42);
-      belly.position.set(0, 0.58, 0.34);
 
       // 腕と脚はピンク、手先と足先は白
       const limbGeo = new THREE.SphereGeometry(0.16, 12, 10);
