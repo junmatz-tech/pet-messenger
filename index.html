@@ -226,6 +226,7 @@
     <div class="header-actions">
       <button class="small-btn" id="btn-send-off" style="display:none; background:#ffd166; color:#5c4938;">👋 お見送り</button>
       <button class="small-btn" id="btn-call-home" style="background:#90e0ef; color:#1d3557;">📣 帰っておいで</button>
+      <button class="small-btn" id="btn-notify">🔔 通知</button>
       <button class="small-btn" id="btn-room">🏠 模様替え</button>
       <button class="small-btn" id="btn-inbox">手紙箱 (0)</button>
       <button class="small-btn" id="btn-follow-cam">🎥 追尾</button>
@@ -266,6 +267,13 @@
     <div class="modal-card">
       <h3 id="mail-modal-title">相手へ手紙を送る（Gmail送信）</h3>
       <textarea id="mail-text" placeholder="ここにメッセージを入力してね..."></textarea>
+      <div style="margin-bottom:12px;">
+        <label style="display:inline-block; padding:8px 12px; background:#fff7ed; border:1px solid #eeddd3; border-radius:10px; font-size:12px; font-weight:bold; color:#5c4938; cursor:pointer;">
+          📎 写真・短い動画を添える（10MBまで）
+          <input type="file" id="mail-file" accept="image/*,video/*" style="display:none;" />
+        </label>
+        <span id="mail-file-name" style="font-size:11px; color:#8c735b; margin-left:6px;"></span>
+      </div>
       <div class="modal-actions">
         <button id="btn-cancel">やめる</button>
         <button id="btn-do-send">手紙を託す</button>
@@ -333,6 +341,11 @@
       }
     }
 
+    function linkifyText(text) {
+      const escaped = escapeHtml(text || '');
+      return escaped.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:#1d6fa5; text-decoration:underline;">$1</a>');
+    }
+
     function renderInbox() {
       inboxBtnEl.textContent = `💬 トーク (${receivedLetters.length})`;
       if (receivedLetters.length === 0) {
@@ -344,10 +357,16 @@
         const avatar = item.via === 'goat'
           ? '🐐'
           : (item.fromRole === 'partner' ? '🐻' : '🐕');
+        let mediaHtml = '';
+        if (item.mediaUrl && item.mediaType === 'image') {
+          mediaHtml = `<div style="margin-top:6px;"><a href="${escapeHtml(item.mediaUrl)}" target="_blank" rel="noopener"><img src="${escapeHtml(item.mediaUrl)}" style="max-width:100%; border-radius:10px; display:block;" /></a></div>`;
+        } else if (item.mediaUrl && item.mediaType === 'video') {
+          mediaHtml = `<div style="margin-top:6px;"><a href="${escapeHtml(item.mediaUrl)}" target="_blank" rel="noopener" style="display:inline-block; padding:6px 10px; background:#5c4938; color:#fff; border-radius:8px; font-size:12px; text-decoration:none;">🎬 動画を見る</a></div>`;
+        }
         return `
           <div class="chat-row ${isMine ? 'mine' : 'theirs'}">
             <div class="chat-avatar">${avatar}</div>
-            <div class="chat-bubble">${escapeHtml(item.body)}</div>
+            <div class="chat-bubble">${linkifyText(item.body)}${mediaHtml}</div>
             <div class="chat-meta">${escapeHtml(item.date || '')}</div>
           </div>
         `;
@@ -1741,7 +1760,71 @@
     let exitingDoorTimer = 0;
     let checkingPostTimer = 0;
     let pendingMessage = "";
+    let pendingMedia = null;
     let sendDone = false;
+
+    const mailFileInput = document.getElementById('mail-file');
+    const mailFileNameEl = document.getElementById('mail-file-name');
+    if (mailFileInput) {
+      mailFileInput.onchange = () => {
+        const f = mailFileInput.files && mailFileInput.files[0];
+        if (!f) {
+          mailFileNameEl.textContent = '';
+          return;
+        }
+        if (f.size > 10 * 1024 * 1024) {
+          alert('ファイルは10MB以内にしてね（長い動画はGoogleドライブ等のリンクを貼ると確実だよ）');
+          mailFileInput.value = '';
+          mailFileNameEl.textContent = '';
+          return;
+        }
+        mailFileNameEl.textContent = f.name;
+      };
+    }
+
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          const base64 = result.split(',')[1] || '';
+          resolve({ base64, mime: file.type, name: file.name });
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // ブラウザ通知（開いている間のポップアップ）
+    const notifyBtnEl = document.getElementById('btn-notify');
+    function updateNotifyBtn() {
+      if (!notifyBtnEl) return;
+      if (!('Notification' in window)) {
+        notifyBtnEl.style.display = 'none';
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        notifyBtnEl.textContent = '🔔 通知ON';
+        notifyBtnEl.style.background = '#74c69d';
+        notifyBtnEl.style.color = '#ffffff';
+      }
+    }
+    updateNotifyBtn();
+    if (notifyBtnEl) {
+      notifyBtnEl.onclick = async () => {
+        if (!('Notification' in window)) return;
+        await Notification.requestPermission();
+        updateNotifyBtn();
+      };
+    }
+
+    function showIncomingPopup(text) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('🐾 新しい手紙が届いたよ！', {
+          body: String(text || 'アプリを開いて見てね').slice(0, 60)
+        });
+      }
+    }
     let outingSuccess = false;
     const OUTING_STORAGE_KEY = `pet_outing_${senderRole}`;
     let outingStartedAt = Number(sessionStorage.getItem(OUTING_STORAGE_KEY) || 0);
@@ -1929,15 +2012,34 @@
       inboxModal.style.display = 'none';
     };
 
-    // 手紙送信（ポストへ走ってからGmail送信）
+    // 手紙送信（ポストへ走ってから送信・添付ファイル対応）
     document.getElementById('btn-do-send').onclick = async () => {
       const msg = mailInput.value.trim();
-      if (!msg) return;
+      const file = mailFileInput && mailFileInput.files && mailFileInput.files[0];
+      if (!msg && !file) return;
+
+      let mediaPayload = null;
+      if (file) {
+        mediaPayload = await readFileAsBase64(file);
+        mailFileInput.value = '';
+        mailFileNameEl.textContent = '';
+      }
+
       mailModal.style.display = 'none';
       mailInput.value = '';
 
+      const sendBody = {
+        action: "send",
+        message: msg,
+        role: senderRole,
+        ...(mediaPayload ? {
+          mediaBase64: mediaPayload.base64,
+          mediaMime: mediaPayload.mime,
+          mediaName: mediaPayload.name
+        } : {})
+      };
+
       if (!bearGroup.visible || state === 'OUTING_AWAY' || state === 'OUTING_GO' || state === 'OUTING_EXITING') {
-        // 本人が留守のときは、代走の白ヤギさんがポストへ行ってからドアを出て届ける
         goatGroup.visible = true;
         goatGroup.position.set(4.35, 0, -1.65);
         goatState = 'GOING_POST';
@@ -1946,7 +2048,7 @@
         statusEl.textContent = '状態: 白ヤギさんが代走中！';
         say('（白ヤギ）メェ〜！留守番の代わりに届けてくるね！');
         setOutingStarted(Date.now());
-        callGas({ action: "send", message: msg, role: senderRole, via: "goat" }).catch(() => {});
+        callGas({ ...sendBody, via: "goat" }).then(() => loadHistory()).catch(() => {});
         return;
       }
 
@@ -1954,11 +2056,12 @@
         wakeUpFromSleep();
       }
       pendingMessage = msg;
+      pendingMedia = mediaPayload;
       sendDone = false;
       state = 'GOING_TO_POST';
       targetPos.set(-1.2, 0, 1.35);
       statusEl.textContent = '状態: ポストへ向かい中';
-      say('ラジャー！ポストまで走っていくね！');say('ラジャー！ポストまで走っていくね！');
+      say('ラジャー！ポストまで走っていくね！');
     };
 
     async function checkMailAtPost() {
@@ -1970,6 +2073,7 @@
           mergeLetters(result.messages);
           renderInbox();
           const latest = result.messages[0];
+          showIncomingPopup(latest.body);
           const isGoatDelivery = Boolean(
             latest && (
               latest.via === 'goat' ||
@@ -2441,12 +2545,24 @@
             outingSuccess = false;
             setOutingStarted(Date.now());
             updateOutingUi(true);
-            callGas({ action: "send", message: pendingMessage, role: senderRole })
+            callGas({
+              action: "send",
+              message: pendingMessage,
+              role: senderRole,
+              ...(pendingMedia ? {
+                mediaBase64: pendingMedia.base64,
+                mediaMime: pendingMedia.mime,
+                mediaName: pendingMedia.name
+              } : {})
+            })
               .then(res => {
                 outingSuccess = res.status === "ok";
+                pendingMedia = null;
+                loadHistory();
               })
               .catch(() => {
                 outingSuccess = false;
+                pendingMedia = null;
               });
           }
         } else {
@@ -2955,6 +3071,11 @@
 
     syncOutingStatus();
     loadHistory();
+    setInterval(() => {
+      if (state === 'WANDERING' || state === 'SLEEPING' || state === 'OUTING_AWAY') {
+        checkMailAtPost();
+      }
+    }, 30000);
     animate();
   </script>
 </body>
