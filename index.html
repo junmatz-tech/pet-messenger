@@ -1423,11 +1423,13 @@
 
     function createShibaModel() {
       const group = new THREE.Group();
-      const furMat = new THREE.MeshStandardMaterial({ color: 0xde8226, roughness: 0.78 });
-      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.82 });
-      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xf4d5c6, roughness: 0.85 });
-      const collarMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.55 });
-      const bellMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.65, roughness: 0.3 });
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xe08a35, roughness: 0.85 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.85 });
+      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xf4d5c6, roughness: 0.88 });
+      const tongueMat = new THREE.MeshStandardMaterial({ color: 0xff758f, roughness: 0.65 });
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.5 });
+      const bellMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.65, roughness: 0.28 });
+      const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
       const marker = new THREE.Mesh(
         new THREE.RingGeometry(0.45, 0.58, 24),
@@ -1438,28 +1440,33 @@
 
       // ふっくらした胴体と胸・お腹の白い毛
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16), furMat);
-      body.scale.set(0.95, 0.9, 1.28);
+      body.scale.set(0.96, 0.9, 1.28);
       body.position.set(0, 0.52, -0.04);
       body.castShadow = true;
 
-      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), whiteMat);
-      chest.scale.set(0.95, 0.95, 0.65);
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 14), whiteMat);
+      chest.scale.set(0.98, 0.96, 0.68);
       chest.position.set(0, 0.5, 0.34);
 
       const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), whiteMat);
-      belly.scale.set(0.82, 0.45, 1.15);
+      belly.scale.set(0.84, 0.45, 1.15);
       belly.position.set(0, 0.32, -0.02);
 
-      // ちょこんとした4本の足（付け根を支点にして歩かせる）
-      const legGeo = new THREE.SphereGeometry(0.14, 12, 10);
+      // 4本の足（茶色の脚＋白い靴下のような足先）
+      const legGeo = new THREE.SphereGeometry(0.135, 12, 10);
+      const pawGeo = new THREE.SphereGeometry(0.115, 12, 10);
       function makeShibaLeg(lx, lz) {
         const pivot = new THREE.Group();
-        pivot.position.set(lx, 0.28, lz);
+        pivot.position.set(lx, 0.29, lz);
         const leg = new THREE.Mesh(legGeo, furMat);
-        leg.scale.set(0.88, 1.15, 0.95);
-        leg.position.set(0, -0.14, 0);
+        leg.scale.set(0.86, 0.95, 0.92);
+        leg.position.set(0, -0.09, 0);
         leg.castShadow = true;
-        pivot.add(leg);
+        const paw = new THREE.Mesh(pawGeo, whiteMat);
+        paw.scale.set(0.95, 0.72, 1.18);
+        paw.position.set(0, -0.22, 0.03);
+        paw.castShadow = true;
+        pivot.add(leg, paw);
         group.add(pivot);
         return pivot;
       }
@@ -1468,66 +1475,106 @@
       const backL = makeShibaLeg(-0.22, -0.3);
       const backR = makeShibaLeg(0.22, -0.3);
 
-      // 赤い首輪と金色の鈴
+      // 赤い首輪とディテール付きの金色の鈴
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.055, 10, 24), collarMat);
       collar.rotation.x = Math.PI / 2 - 0.18;
       collar.position.set(0, 0.84, 0.24);
 
-      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), bellMat);
-      bell.position.set(0, 0.72, 0.54);
+      const bellGroup = new THREE.Group();
+      bellGroup.position.set(0, 0.72, 0.54);
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.078, 14, 14), bellMat);
+      const bellRing = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.008, 8, 12), bellMat);
+      bellRing.position.y = 0.078;
+      const bellBand = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.009, 8, 20), bellMat);
+      bellBand.rotation.x = Math.PI / 2;
+      const bellSlit = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.016, 0.02), darkMat);
+      bellSlit.position.set(0, -0.025, 0.072);
+      const bellDot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), darkMat);
+      bellDot.position.set(0, -0.025, 0.076);
+      bellGroup.add(bell, bellRing, bellBand, bellSlit, bellDot);
 
       // 丸みのあるたぬき顔の頭
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 22, 18), furMat);
-      head.scale.set(1.12, 0.98, 1.0);
+      head.scale.set(1.14, 0.98, 1.0);
       head.position.set(0, 1.24, 0.28);
       head.castShadow = true;
 
-      // 頬の白いモフモフとマズル
-      const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), whiteMat);
-      cheekL.scale.set(1.05, 0.88, 0.72);
-      cheekL.position.set(-0.24, 1.12, 0.54);
-      const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), whiteMat);
-      cheekR.scale.set(1.05, 0.88, 0.72);
-      cheekR.position.set(0.24, 1.12, 0.54);
+      // ふっくらした白い頬とマズル
+      const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), whiteMat);
+      cheekL.scale.set(1.08, 0.88, 0.74);
+      cheekL.position.set(-0.24, 1.11, 0.54);
+      const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), whiteMat);
+      cheekR.scale.set(1.08, 0.88, 0.74);
+      cheekR.position.set(0.24, 1.11, 0.54);
 
-      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), whiteMat);
-      muzzle.scale.set(1.12, 0.88, 1.15);
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.195, 16, 12), whiteMat);
+      muzzle.scale.set(1.14, 0.88, 1.15);
       muzzle.position.set(0, 1.12, 0.68);
 
       const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), darkMat);
       nose.scale.set(1.25, 0.9, 0.9);
       nose.position.set(0, 1.18, 0.88);
 
-      // 柴犬らしい白い麻呂眉（まろ眉）とつぶらな目
-      const browGeo = new THREE.SphereGeometry(0.055, 10, 10);
+      // にっこり「ω」の口元とちょこんとしたピンクの舌
+      const mouthLine = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.055, 0.014), darkMat);
+      mouthLine.position.set(0, 1.12, 0.885);
+      const mouthCurveGeo = new THREE.TorusGeometry(0.044, 0.011, 8, 14, Math.PI);
+      const mouthL = new THREE.Mesh(mouthCurveGeo, darkMat);
+      mouthL.rotation.z = Math.PI;
+      mouthL.position.set(-0.044, 1.095, 0.875);
+      const mouthR = new THREE.Mesh(mouthCurveGeo, darkMat);
+      mouthR.rotation.z = Math.PI;
+      mouthR.position.set(0.044, 1.095, 0.875);
+
+      const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), tongueMat);
+      tongue.scale.set(1.1, 1.15, 0.55);
+      tongue.position.set(0, 1.045, 0.865);
+      tongue.rotation.x = 0.25;
+
+      // 柴犬らしい白い麻呂眉（まろ眉）とハイライト入りのつぶらな目
+      const browGeo = new THREE.SphereGeometry(0.056, 10, 10);
       const browL = new THREE.Mesh(browGeo, whiteMat);
-      browL.scale.set(1.2, 0.8, 0.6);
+      browL.scale.set(1.25, 0.82, 0.6);
       browL.position.set(-0.17, 1.44, 0.67);
       const browR = new THREE.Mesh(browGeo, whiteMat);
-      browR.scale.set(1.2, 0.8, 0.6);
+      browR.scale.set(1.25, 0.82, 0.6);
       browR.position.set(0.17, 1.44, 0.67);
 
-      const eyeGeo = new THREE.SphereGeometry(0.064, 12, 12);
+      const eyeGeo = new THREE.SphereGeometry(0.068, 14, 14);
+      const hlGeo = new THREE.SphereGeometry(0.019, 8, 8);
       const eyeL = new THREE.Mesh(eyeGeo, darkMat);
       eyeL.position.set(-0.19, 1.3, 0.68);
+      const hlL = new THREE.Mesh(hlGeo, highlightMat);
+      hlL.position.set(-0.02, 0.022, 0.058);
+      eyeL.add(hlL);
+
       const eyeR = new THREE.Mesh(eyeGeo, darkMat);
       eyeR.position.set(0.19, 1.3, 0.68);
+      const hlR = new THREE.Mesh(hlGeo, highlightMat);
+      hlR.position.set(-0.02, 0.022, 0.058);
+      eyeR.add(hlR);
 
-      // ピンと立った三角耳（外＋内側）
-      const earGeo = new THREE.ConeGeometry(0.17, 0.34, 12);
-      const earInGeo = new THREE.ConeGeometry(0.095, 0.22, 10);
+      // 少し丸みのある三角耳（外＋内側）
+      const earGeo = new THREE.ConeGeometry(0.175, 0.34, 14);
+      const earInGeo = new THREE.ConeGeometry(0.1, 0.22, 12);
+      const earTipGeo = new THREE.SphereGeometry(0.048, 10, 10);
+
       const earL = new THREE.Mesh(earGeo, furMat);
-      earL.position.set(-0.32, 1.66, 0.24);
+      earL.position.set(-0.32, 1.65, 0.24);
       earL.rotation.z = 0.22;
+      const earTipL = new THREE.Mesh(earTipGeo, furMat);
+      earTipL.position.set(-0.355, 1.795, 0.24);
       const earInL = new THREE.Mesh(earInGeo, innerEarMat);
-      earInL.position.set(-0.31, 1.63, 0.3);
+      earInL.position.set(-0.31, 1.62, 0.3);
       earInL.rotation.z = 0.22;
 
       const earR = new THREE.Mesh(earGeo, furMat);
-      earR.position.set(0.32, 1.66, 0.24);
+      earR.position.set(0.32, 1.65, 0.24);
       earR.rotation.z = -0.22;
+      const earTipR = new THREE.Mesh(earTipGeo, furMat);
+      earTipR.position.set(0.355, 1.795, 0.24);
       const earInR = new THREE.Mesh(earInGeo, innerEarMat);
-      earInR.position.set(0.31, 1.63, 0.3);
+      earInR.position.set(0.31, 1.62, 0.3);
       earInR.rotation.z = -0.22;
 
       // 柴犬らしい丸くて白いお尻（柴尻）とチャーミングな「×」
@@ -1575,9 +1622,10 @@
       tailPivot.add(tailMesh, tailWhiteMesh);
 
       group.add(
-        marker, body, chest, belly, buttWhite, buttMarkGroup, collar, bell,
-        head, cheekL, cheekR, muzzle, nose, browL, browR, eyeL, eyeR,
-        earL, earInL, earR, earInR, tailPivot
+        marker, body, chest, belly, buttWhite, buttMarkGroup, collar, bellGroup,
+        head, cheekL, cheekR, muzzle, nose, mouthLine, mouthL, mouthR, tongue,
+        browL, browR, eyeL, eyeR,
+        earL, earTipL, earInL, earR, earTipR, earInR, tailPivot
       );
       attachFaceParts(group, eyeL, eyeR, [-0.31, 1.18, 0.62], [0.31, 1.18, 0.62]);
       group.userData.limbs = {
