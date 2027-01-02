@@ -1996,31 +1996,59 @@
       });
     }
 
-    // ブラウザ通知（開いている間のポップアップ）
+    // ブラウザ通知（開いている間のポップアップ・ON/OFF切り替え対応）
+    const NOTIFY_PREF_KEY = `pet_notify_enabled_${senderRole}`;
     const notifyBtnEl = document.getElementById('btn-notify');
+
+    function isNotifyEnabled() {
+      const saved = localStorage.getItem(NOTIFY_PREF_KEY);
+      if (saved === 'off') return false;
+      return ('Notification' in window) && Notification.permission === 'granted';
+    }
+
     function updateNotifyBtn() {
       if (!notifyBtnEl) return;
       if (!('Notification' in window)) {
         notifyBtnEl.style.display = 'none';
         return;
       }
-      if (Notification.permission === 'granted') {
+      if (isNotifyEnabled()) {
         notifyBtnEl.textContent = '🔔 通知ON';
         notifyBtnEl.style.background = '#74c69d';
         notifyBtnEl.style.color = '#ffffff';
+      } else {
+        notifyBtnEl.textContent = '🔕 通知OFF';
+        notifyBtnEl.style.background = 'rgba(255, 255, 255, 0.95)';
+        notifyBtnEl.style.color = '#5c4938';
       }
     }
     updateNotifyBtn();
+
     if (notifyBtnEl) {
       notifyBtnEl.onclick = async () => {
         if (!('Notification' in window)) return;
-        await Notification.requestPermission();
+        if (isNotifyEnabled()) {
+          localStorage.setItem(NOTIFY_PREF_KEY, 'off');
+          updateNotifyBtn();
+          say('アプリ内のポップアップ通知をオフにしたよ。');
+          return;
+        }
+        const perm = Notification.permission === 'granted'
+          ? 'granted'
+          : await Notification.requestPermission();
+        if (perm === 'granted') {
+          localStorage.setItem(NOTIFY_PREF_KEY, 'on');
+          say('アプリ内のポップアップ通知をオンにしたよ！');
+        } else {
+          localStorage.setItem(NOTIFY_PREF_KEY, 'off');
+          say('ブラウザで通知がブロックされているみたい。');
+        }
         updateNotifyBtn();
       };
     }
 
     function showIncomingPopup(text) {
-      if ('Notification' in window && Notification.permission === 'granted') {
+      if (isNotifyEnabled()) {
         new Notification('🐾 新しい手紙が届いたよ！', {
           body: String(text || 'アプリを開いて見てね').slice(0, 60)
         });
